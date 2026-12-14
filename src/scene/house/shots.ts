@@ -19,8 +19,8 @@ const SHOTS = {
   SDB_LAVABO: { center: [-5.25, 3.85, -0.9], w: 1.9, h: 1.45, yaw: 30, pitch: 8 },
   CHAMBRE: { center: [1.9, 4.1, -0.4], w: 8.2, h: 2.9, yaw: 0, pitch: 10 },
   CHAMBRE_ARMOIRE: { center: [-0.7, 3.95, -0.9], w: 3.6, h: 2.6, yaw: 6, pitch: 10 },
-  CHAMBRE_LIT: { center: [4.2, 3.95, -1.0], w: 3.2, h: 2.3, yaw: 0, pitch: 18 },
-  NUIT: { center: [4.25, 4.1, -1.2], w: 2.7, h: 2.1, yaw: 0, pitch: 20 },
+  CHAMBRE_LIT: { center: [4.2, 3.9, -1.0], w: 3.2, h: 2.3, yaw: 0, pitch: 10 },
+  NUIT: { center: [4.25, 3.98, -1.2], w: 2.7, h: 2.1, yaw: 0, pitch: 11 },
   JARDIN: { center: [10.3, 1.3, 0], w: 8.5, h: 4.6, yaw: -12, pitch: 10 },
   JARDIN_BALANCOIRE: { center: [9.0, 1.2, -1.4], w: 3.0, h: 2.4, yaw: -8, pitch: 6 },
   /** Plan large d'introduction : l'île, l'école à gauche, l'église à droite. */

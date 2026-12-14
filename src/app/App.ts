@@ -305,6 +305,26 @@ export function startApp(canvas: HTMLCanvasElement, params: DebugParams): void {
       log(`rendu : ${String(err)}`, 'error');
       console.error(err);
     }
+    adaptQuality(t);
+  };
+
+  // Qualité adaptative (mode Auto) : si la tablette n'atteint pas 70 % des images visées pendant
+  // 20 s, on baisse la résolution par paliers (jamais sous 1) plutôt que de saccader.
+  let slowSince = 0;
+  const adaptQuality = (t: number): void => {
+    if (cfg.display.quality !== 'auto' || params.dpr || params.test) return;
+    if (fpsAvg >= desiredFps() * 0.7) {
+      slowSince = 0;
+      return;
+    }
+    if (!slowSince) slowSince = t;
+    const dpr = world.renderer.getPixelRatio();
+    if (t - slowSince < 20_000 || dpr <= 1) return;
+    const next = Math.max(1, dpr - 0.25);
+    world.renderer.setPixelRatio(next);
+    applyLayout(layout);
+    slowSince = 0;
+    log(`qualité : résolution ×${next.toFixed(2)} (${fpsAvg.toFixed(1)} images/s)`, 'warn');
   };
 
   document.addEventListener('visibilitychange', () => {
@@ -383,6 +403,7 @@ export function startApp(canvas: HTMLCanvasElement, params: DebugParams): void {
     },
     openParent: () => void openParent(),
     shots: () => world.shotNames(),
+    bunnyOnScreen: () => world.bunnyOnScreen(),
     log: () => logs.slice(),
   };
   window.__horloge = hooks;

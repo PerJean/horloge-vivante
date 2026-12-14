@@ -58,6 +58,8 @@ export interface World {
   setLayout(w: number, h: number, free?: FreeRect): void;
   /** Le lapin est-il sous ce point (px CSS, relatif au canvas) ? */
   hitBunny(x: number, y: number): boolean;
+  /** Position à l'écran (px CSS, relatif au canvas) du ventre du lapin (tests). */
+  bunnyOnScreen(): { x: number; y: number };
   /** Plan de caméra imposé (debug ?camera=). */
   forceShot(name: string): boolean;
   setQuality(q: Quality): void;
@@ -226,6 +228,10 @@ export function createWorld(canvas: HTMLCanvasElement, opts: WorldOptions): Worl
       rig.root.localToWorld(sphere.center);
       sphere.radius = rig.bounds.radius * 1.15;
       return raycaster.ray.intersectsSphere(sphere);
+    },
+    bunnyOnScreen() {
+      const p = rig.root.localToWorld(new THREE.Vector3(0, 0.55, 0)).project(camera.camera);
+      return { x: ((p.x + 1) / 2) * viewW, y: ((1 - p.y) / 2) * viewH };
     },
     forceShot(name) {
       const s = shots[name];
