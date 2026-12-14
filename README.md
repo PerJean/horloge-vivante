@@ -36,6 +36,7 @@ npm run dev        # http://localhost:5173
 npm test           # tests unitaires (Vitest)
 npm run build      # vérification des types + construction dans dist/
 npm run e2e        # tests de bout en bout (Playwright)
+npm run shots      # planche-contact des scènes clés (serveur de dev lancé) → shots/planche/
 ```
 
 Paramètres d'URL utiles pour tester sans attendre :
@@ -46,8 +47,18 @@ Paramètres d'URL utiles pour tester sans attendre :
 | `?t=07:58&day=dim` | heure et jour de la semaine |
 | `?speed=60` | le temps passe 60 fois plus vite |
 | `?snap=1` | place le lapin directement, sans trajet |
+| `?freeze=1` | arrête l'horloge (l'animation continue) |
+| `?activity=dents` | force une activité (le ciel suit l'heure) |
+| `?clipTime=3` | fige l'animation (captures reproductibles) |
+| `?camera=SDB_LAVABO` | impose un plan de caméra |
+| `?test=1` | sans écran de démarrage (tests) |
+| `?parent=1` | ouvre l'écran parent au démarrage |
 | `?voice=0` | coupe la voix |
-| `?debug=1` | affiche les informations de rendu |
+| `?quality=eco`, `?fps=10`, `?dpr=1` | qualité, images par seconde, résolution |
+| `?debug=1` | journal dans la console |
 | `?dev=rig`, `?dev=house`, `?dev=hud` | vitrines de développement |
 
-Architecture et choix détaillés : [docs/conception.md](docs/conception.md).
+Pour les tests, `window.__horloge.getState()` donne l'activité, l'ancre, la pièce et le clip du lapin.
+
+- Architecture et choix détaillés : [docs/conception.md](docs/conception.md).
+- Animer le lapin, ajouter une activité : [docs/api-animation.md](docs/api-animation.md).
