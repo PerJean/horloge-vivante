@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Favicon : tête de Lapinou (oreille gauche pliée, mèche blanche) sur un disque crème. -->
+  <circle cx="32" cy="32" r="32" fill="#F6EEE3"/>
+  <g transform="translate(2.4 4) scale(0.92)" stroke="#4A4352" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M20.5 28 C14.5 17 14.5 3 21.5 3 C28.5 3 29.5 16 28.5 26" fill="#A8A4AE"/>
+    <path d="M21 24 C18 16 18.5 8 21.7 8 C25 8 25.3 16 24.8 23" fill="#F4B6C2" stroke="none"/>
+    <path d="M35.5 26 C35.5 16.5 39 10.5 44.5 10.5 C51 10.5 57.5 13.5 58.5 20 C59 24 54.5 24.6 52.6 21.2 C50.6 17.6 46.8 17.4 44.6 20.4 C43.2 22.4 43.2 25.5 43.5 28.5" fill="#A8A4AE"/>
+    <ellipse cx="32" cy="40" rx="22" ry="18.5" fill="#A8A4AE"/>
+    <ellipse cx="32" cy="48" rx="10.5" ry="7.5" fill="#EEEAE6" stroke="none"/>
+    <circle cx="31" cy="23" r="5" fill="#FAF8F5" stroke-width="2.4"/>
+    <ellipse cx="23" cy="40.5" rx="4" ry="4.8" fill="#2B2633" stroke="none"/>
+    <ellipse cx="41" cy="40.5" rx="4" ry="4.8" fill="#2B2633" stroke="none"/>
+    <circle cx="24.5" cy="38.6" r="1.5" fill="#FFFFFF" stroke="none"/>
+    <circle cx="42.5" cy="38.6" r="1.5" fill="#FFFFFF" stroke="none"/>
+    <path d="M29.4 44 Q32 42.5 34.6 44 Q33.7 46.8 32 47 Q30.3 46.8 29.4 44 Z" fill="#E98AA0" stroke="none"/>
+  </g>
+</svg>

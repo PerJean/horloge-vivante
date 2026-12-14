@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#F6EEE3" />
+    <title>Vitrine : écran parent</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #F6EEE3; overflow: hidden; font-family: Fredoka, system-ui, sans-serif; }
+    </style>
+  </head>
+  <body>
+    <!--
+      Vitrine de développement de l'écran parent (src/debug/ParentShowcase.ts).
+      ?tab=planning|voix|lapin|ecran|tester|sauvegarde|diagnostic  onglet ouvert au départ
+      ?view=modeles|semaine|exceptions                               partie du Planning
+      ?gate=1 (barrière) · ?gate=pause (barrière en pause)
+      ?sheet=activite|heure|copier|nouveau|reset|fermer|import       feuille ouverte au départ
+      ?banner=1 (bandeau d'aperçu) · ?update=1 · ?novoice=1 · ?dirty=1 · ?error=1
+      ?now=2026-12-14T19:30 (heure fixe) · ?pictos=0 (pastilles de couleur seulement)
+      ?scroll=400 (fait défiler le contenu) · ?exc=1 (exemples de vacances) · ?idle=20000 (fermeture auto rapide)
+    -->
+    <div id="app"></div>
+    <script type="module" src="/src/debug/ParentShowcase.ts"></script>
+  </body>
+</html>
