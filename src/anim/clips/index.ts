@@ -14,6 +14,10 @@ import {
   yawn,
 } from './generic';
 import { eatSpoon } from './repas';
+import { CLIPS_CHAMBRE } from './chambre';
+import { CLIPS_CUISINE } from './cuisine';
+import { CLIPS_DEHORS } from './dehors';
+import { CLIPS_JEUX } from './jeux';
 
 /** Tous les clips connus, par nom (vitrine, tests, Director). */
 export const CLIPS = {
@@ -35,8 +39,17 @@ export const CLIPS = {
 
 export type ClipName = keyof typeof CLIPS;
 
+/** Tous les clips, génériques et par groupe d'activités. */
+export const ALL_CLIPS: Readonly<Record<string, ClipDef>> = {
+  ...CLIPS,
+  ...CLIPS_CHAMBRE,
+  ...CLIPS_CUISINE,
+  ...CLIPS_JEUX,
+  ...CLIPS_DEHORS,
+};
+
 export function getClip(name: string): ClipDef | null {
-  return (CLIPS as Record<string, ClipDef>)[name] ?? null;
+  return ALL_CLIPS[name] ?? null;
 }
 
 export { makeBrushTeeth };

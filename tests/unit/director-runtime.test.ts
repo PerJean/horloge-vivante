@@ -1,0 +1,158 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { Animator } from '../../src/anim/Animator';
+import { Hopper } from '../../src/anim/Hopper';
+import { createBunny } from '../../src/characters/rig';
+import { ANCHOR_DEFS, P_ECOLE, P_EGLISE, type AnchorDef } from '../../src/core/nav/layout';
+import { defaultPlanning } from '../../src/core/schedule/defaults';
+import { resolveAt } from '../../src/core/schedule/resolve';
+import { CameraRig } from '../../src/scene/CameraRig';
+import { Director, type AnchorInfo } from '../../src/scene/Director';
+import { createFx } from '../../src/scene/fx/Fx';
+import { createHouse } from '../../src/scene/house/House';
+import { targetAt } from '../../src/scene/staging';
+
+/** Monde minimal sous Node (sans renderer) : maison, lapin, metteur en scène. */
+function setup() {
+  const scene = new THREE.Scene();
+  const house = createHouse();
+  scene.add(house.group);
+  const rig = createBunny();
+  scene.add(rig.root);
+  const animator = new Animator(rig, { props: house.props, seed: 1 });
+  const hopper = new Hopper(rig, animator);
+  const camera = new CameraRig();
+  camera.setViewport(1180, 820);
+  const fx = createFx(scene);
+  const anchors = new Map<string, AnchorInfo>();
+  for (const [id, d] of Object.entries(ANCHOR_DEFS) as [string, AnchorDef][]) {
+    anchors.set(id, {
+      id, pos: d.pos, rotY: d.rotY, rotX: d.rotX ?? 0, room: d.room, posture: d.posture,
+      standPos: d.approaches[0]?.standPos ?? d.pos, parent: d.parent, nav: true,
+    });
+  }
+  const director = new Director({
+    scene, rig, animator, hopper, camera, fx, props: house.props, parts: house.parts,
+    anchor: (id) => anchors.get(id) ?? null,
+    shot: (id) => house.shots[id] ?? null,
+    route: (r) => (r === 'ecole' ? P_ECOLE : P_EGLISE),
+  });
+  return { director, rig, house };
+}
+
+const planning = defaultPlanning();
+const at = (iso: string) => {
+  const now = new Date(iso);
+  return targetAt(planning, resolveAt(planning, now), now);
+};
+
+/** Fait avancer le monde par pas de 1/30 s ; renvoie le temps écoulé quand `done` devient vrai. */
+function run(d: Director, maxS: number, done: () => boolean): number {
+  let t = 0;
+  while (t < maxS) {
+    d.update(1 / 30);
+    t += 1 / 30;
+    if (done()) return t;
+  }
+  return Number.POSITIVE_INFINITY;
+}
+
+describe('metteur en scène', () => {
+  it('place directement le lapin au démarrage (dents, 20:05)', () => {
+    const { director, rig } = setup();
+    director.setTarget(at('2027-01-11T20:05:00'), { snap: true });
+    const s = director.state();
+    expect(s.activity).toBe('dents');
+    expect(s.anchor).toBe('sdb.lavabo');
+    expect(s.room).toBe('sdb');
+    expect(s.moving).toBe(false);
+    const p = rig.root.position;
+    const a = ANCHOR_DEFS['sdb.lavabo'].pos;
+    expect(p.distanceTo(new THREE.Vector3(...a))).toBeLessThan(1e-6);
+  });
+
+  it('du lit à la table du petit-déjeuner en moins de 35 s, par la coulisse', () => {
+    const { director, rig } = setup();
+    director.setTarget(at('2027-01-11T07:14:55'), { snap: true });
+    expect(director.state().activity).toBe('reveil');
+    director.setTarget(at('2027-01-11T07:15:00'), { announce: true, remainingMs: 25 * 60_000 });
+    expect(director.state().moving).toBe(true);
+    let minY = Infinity;
+    const t = run(director, 60, () => {
+      minY = Math.min(minY, rig.root.position.y);
+      return !director.busy;
+    });
+    expect(t).toBeLessThan(35);
+    const s = director.state();
+    expect(s.activity).toBe('petit_dej');
+    expect(s.anchor).toBe('cui.chaise');
+    expect(minY).toBeLessThan(0.1); // il est bien descendu au rez-de-chaussée
+    expect(rig.root.position.distanceTo(new THREE.Vector3(...ANCHOR_DEFS['cui.chaise'].pos))).toBeLessThan(1e-3);
+    expect(rig.root.scale.x).toBe(1);
+  });
+
+  it('place directement si le créneau est trop court pour marcher', () => {
+    const { director } = setup();
+    director.setTarget(at('2027-01-11T07:14:55'), { snap: true });
+    director.setTarget(at('2027-01-11T07:15:00'), { remainingMs: 10_000 });
+    expect(director.state().moving).toBe(false);
+    expect(director.state().anchor).toBe('cui.chaise');
+    expect(director.state().snaps).toBe(2);
+  });
+
+  it('de l’histoire au dodo : glisse dans le lit sans quitter la chambre', () => {
+    const { director, rig } = setup();
+    director.setTarget(at('2027-01-11T20:20:00'), { snap: true });
+    expect(director.state().anchor).toBe('ch.lit_assis');
+    director.setTarget(at('2027-01-11T20:30:00'), { remainingMs: 10 * 3600_000 });
+    let minY = Infinity;
+    const t = run(director, 30, () => {
+      minY = Math.min(minY, rig.root.position.y);
+      return !director.busy;
+    });
+    expect(t).toBeLessThan(10);
+    expect(minY).toBeGreaterThan(2.8); // jamais redescendu au rez-de-chaussée
+    expect(director.state().anchor).toBe('ch.dodo');
+    expect(rig.root.rotation.x).toBeCloseTo(ANCHOR_DEFS['ch.dodo'].rotX ?? 0, 5);
+  });
+
+  it('se change avant de partir et range la vaisselle', () => {
+    const { director, rig, house } = setup();
+    director.setTarget(at('2027-01-11T07:20:00'), { snap: true });
+    expect(house.props.get('bol')?.visible).toBe(true);
+    // 07:40 s'habiller (l'activité change elle-même la tenue à l'arrivée)
+    director.setTarget(at('2027-01-11T07:40:00'), { remainingMs: 30 * 60_000 });
+    run(director, 60, () => !director.busy);
+    expect(director.state().activity).toBe('habiller');
+    expect(rig.getOutfit()).toBe('jour');
+    expect(house.props.get('bol')?.visible).toBe(false);
+  });
+
+  it('réagit au toucher seulement quand il ne se déplace pas', () => {
+    const { director } = setup();
+    director.setTarget(at('2027-01-11T17:30:00'), { snap: true });
+    expect(director.react()).toBe(true);
+    expect(director.state().clip).toContain('laugh');
+  });
+});
+
+describe('cible du lapin', () => {
+  it('suit les phases de l’école', () => {
+    expect(at('2027-01-11T08:15:00').anchor).toBe('eco.cour'); // arrivée
+    expect(at('2027-01-11T09:00:00').anchor).toBe('eco.pupitre'); // classe
+    expect(at('2027-01-11T10:05:00').anchor).toBe('eco.cour'); // récré
+    expect(at('2027-01-11T12:10:00').anchor).toBe('eco.cantine');
+    expect(at('2027-01-11T13:00:00').anchor).toBe('eco.cour'); // récré de la cantine
+  });
+
+  it('dort dans son lit la nuit, au lavabo à 20:05, à l’église le dimanche', () => {
+    expect(at('2027-01-12T02:00:00').anchor).toBe('ch.dodo');
+    expect(at('2027-01-11T20:05:00').anchor).toBe('sdb.lavabo');
+    expect(at('2027-01-17T09:45:00').anchor).toBe('egl.banc');
+    expect(at('2027-01-13T12:15:00').activity).toBe('dejeuner'); // mercredi midi à la maison
+  });
+
+  it('a une clé stable pendant un créneau', () => {
+    expect(at('2027-01-11T19:00:00').key).toBe(at('2027-01-11T19:40:00').key);
+  });
+});

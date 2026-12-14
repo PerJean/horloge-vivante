@@ -1,0 +1,266 @@
+import * as THREE from 'three';
+import type { Quality } from '../core/schedule/types';
+import type { SkyState } from '../core/sky';
+import { ANCHOR_DEFS, P_ECOLE, P_EGLISE, type AnchorDef } from '../core/nav/layout';
+import type { Route } from '../core/director/machine';
+import { Animator } from '../anim/Animator';
+import { Hopper } from '../anim/Hopper';
+import { createBunny, createCopain, createMaitresse, createMaman, createPapa, type CritterRig } from '../characters/rig';
+import { CameraRig, type FreeRect } from './CameraRig';
+import type { Shot, V3 } from './contracts';
+import { createRenderer } from './createRenderer';
+import { Director, type AnchorInfo, type DirectorState, type SetTargetOptions } from './Director';
+import { createEnvironment, type Environment } from './env/Environment';
+import { createFx, type Fx } from './fx/Fx';
+import { createHouse, type House } from './house/House';
+import { disposeMaterials } from './materials';
+import type { Target } from './staging';
+import { createVillage, type Village } from './village/Village';
+
+/**
+ * LE MONDE 3D : maison, village, ciel, lumières, particules, caméra et le lapin avec son
+ * metteur en scène. L'app lui donne une cible (staging.targetAt) et l'heure ; il s'occupe du reste.
+ *
+ *   const world = createWorld(canvas, { quality: 'auto' });
+ *   world.setTarget(targetAt(planning, resolved, now), { snap: true });
+ *   world.tick(now, resolved.progress, sky);      // 1 fois par seconde
+ *   world.frame(dt, now);                         // à chaque image (rendu compris)
+ */
+
+export interface WorldOptions {
+  quality: Quality;
+  /** Plafond du rapport de pixels (debug ?dpr=). */
+  dpr?: number | null;
+  seed?: number;
+  /** Réutiliser un renderer (redémarrage doux sans perdre le contexte WebGL). */
+  renderer?: THREE.WebGLRenderer;
+}
+
+export interface RenderStats {
+  calls: number;
+  triangles: number;
+  geometries: number;
+  textures: number;
+}
+
+export interface World {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene: THREE.Scene;
+  readonly camera: CameraRig;
+  readonly rig: CritterRig;
+  readonly director: Director;
+  setTarget(t: Target, opts?: SetTargetOptions): void;
+  /** 1 Hz : ciel, lumières de la pièce, progression du créneau. */
+  tick(now: Date, progress: number, sky: SkyState): void;
+  /** À chaque image : animation puis rendu. */
+  frame(dt: number, now: Date): void;
+  /** Taille du canvas (px CSS) et zone libre laissée par l'interface. */
+  setLayout(w: number, h: number, free?: FreeRect): void;
+  /** Le lapin est-il sous ce point (px CSS, relatif au canvas) ? */
+  hitBunny(x: number, y: number): boolean;
+  /** Plan de caméra imposé (debug ?camera=). */
+  forceShot(name: string): boolean;
+  setQuality(q: Quality): void;
+  /** Fige l'animation à l'instant t du clip en cours (captures reproductibles, ?clipTime=). */
+  freezeAt(t: number | null): void;
+  shotNames(): string[];
+  state(): DirectorState;
+  stats(): RenderStats;
+  /** Libère tout (sauf le renderer s'il a été fourni). */
+  dispose(): void;
+}
+
+/** Point au sol devant une assise du village (pas de données d'approche là-bas). */
+function frontOf(pos: V3, rotY: number, seated: boolean): V3 {
+  if (!seated) return [pos[0], pos[1], pos[2]];
+  return [pos[0] + Math.sin(rotY) * 0.5, Math.max(0, pos[1] - 0.5), pos[2] + Math.cos(rotY) * 0.5];
+}
+
+export function createWorld(canvas: HTMLCanvasElement, opts: WorldOptions): World {
+  const ownRenderer = !opts.renderer;
+  const renderer = opts.renderer ?? createRenderer(canvas, { quality: opts.quality, maxDpr: opts.dpr ?? undefined });
+  const scene = new THREE.Scene();
+  scene.name = 'monde';
+
+  const house: House = createHouse();
+  scene.add(house.group);
+  const village: Village = createVillage();
+  scene.add(village.group);
+  const env: Environment = createEnvironment(scene);
+  const fx: Fx = createFx(scene);
+  const camera = new CameraRig();
+
+  const rig = createBunny({ outline: opts.quality !== 'eco' });
+  scene.add(rig.root);
+  const animator = new Animator(rig, { props: house.props, seed: opts.seed ?? 1 });
+  const hopper = new Hopper(rig, animator);
+
+  // ── Ancres (maison + jardin + village) ──
+  const anchors = new Map<string, AnchorInfo>();
+  for (const [id, d] of Object.entries(ANCHOR_DEFS) as [string, AnchorDef][]) {
+    anchors.set(id, {
+      id,
+      pos: d.pos,
+      rotY: d.rotY,
+      rotX: d.rotX ?? 0,
+      room: d.room,
+      posture: d.posture,
+      standPos: d.approaches[0]?.standPos ?? d.pos,
+      parent: d.parent,
+      nav: true,
+    });
+  }
+  // Portillon du jardin (départ du chemin de l'église).
+  anchors.set('jar.portillon', {
+    id: 'jar.portillon',
+    pos: [14.2, 0, 0.5],
+    rotY: Math.PI / 2,
+    rotX: 0,
+    room: 'jardin',
+    posture: 'stand',
+    standPos: [14.2, 0, 0.5],
+    nav: true,
+  });
+  for (const [id, a] of Object.entries(village.anchors)) {
+    const seated = a.posture !== 'stand' && a.posture !== 'sitFloor';
+    anchors.set(id, { id, pos: a.pos, rotY: a.rotY, rotX: 0, room: a.room, posture: a.posture, standPos: frontOf(a.pos, a.rotY, seated), nav: false });
+  }
+
+  const shots: Record<string, Shot> = { ...village.shots, ...house.shots };
+  const parts: Record<string, THREE.Object3D> = { ...village.parts, ...house.parts };
+  const villagePaths = (village as Village & { paths?: Partial<Record<Route, readonly V3[]>> }).paths;
+  const routes: Record<Route, readonly V3[]> = {
+    ecole: villagePaths?.ecole ?? P_ECOLE,
+    eglise: villagePaths?.eglise ?? P_EGLISE,
+  };
+
+  const extras: CritterRig[] = [];
+  const director = new Director({
+    scene,
+    rig,
+    animator,
+    hopper,
+    camera,
+    fx,
+    props: house.props,
+    parts,
+    anchor: (id) => anchors.get(id) ?? null,
+    shot: (id) => shots[id] ?? null,
+    route: (r) => routes[r],
+    makeExtra: (who) => {
+      const outline = opts.quality !== 'eco';
+      const r =
+        who === 'maman' ? createMaman({ outline })
+        : who === 'papa' ? createPapa({ outline })
+        : who === 'maitresse' ? createMaitresse({ outline })
+        : createCopain(who, { outline });
+      extras.push(r);
+      return { rig: r, animator: new Animator(r, { seed: (opts.seed ?? 1) + extras.length }) };
+    },
+  });
+
+  let lastSky: SkyState | null = null;
+  let lastRoom: string | null | undefined;
+  let forced: Shot | null = null;
+  let frozenAt: number | null = null;
+
+  const applySky = (sky: SkyState): void => {
+    const room = director.currentRoom();
+    house.applySky(sky, room);
+    env.applySky(sky, house.focus(room));
+    village.applySky(sky);
+    lastRoom = room;
+  };
+
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const sphere = new THREE.Sphere();
+  let viewW = 1;
+  let viewH = 1;
+
+  return {
+    renderer,
+    scene,
+    camera,
+    rig,
+    director,
+    setTarget(t, o) {
+      director.setTarget(t, o);
+      if (forced) camera.snapTo(forced);
+    },
+    tick(now, progress, sky) {
+      director.setProgress(progress);
+      lastSky = sky;
+      applySky(sky);
+      void now;
+    },
+    frame(dt, now) {
+      if (frozenAt === null) director.update(dt);
+      else {
+        director.update(0);
+        animator.setClipTime(frozenAt);
+      }
+      if (forced && !camera.isMoving && camera.currentShot !== forced) camera.snapTo(forced);
+      // Changement de pièce pendant un trajet : la lampe suit le lapin.
+      if (lastSky && director.busy) {
+        const room = director.currentRoom();
+        if (room !== lastRoom && room !== null) applySky(lastSky);
+      }
+      fx.update(dt);
+      house.update(dt, now);
+      village.update(dt, now);
+      camera.update(dt);
+      env.update(dt, camera.camera, camera.focusDistance);
+      renderer.render(scene, camera.camera);
+    },
+    setLayout(w, h, free) {
+      viewW = w;
+      viewH = h;
+      renderer.setSize(w, h, false);
+      camera.setViewport(w, h, free);
+    },
+    hitBunny(x, y) {
+      ndc.set((x / Math.max(1, viewW)) * 2 - 1, -(y / Math.max(1, viewH)) * 2 + 1);
+      raycaster.setFromCamera(ndc, camera.camera);
+      sphere.center.copy(rig.bounds.center);
+      rig.root.localToWorld(sphere.center);
+      sphere.radius = rig.bounds.radius * 1.15;
+      return raycaster.ray.intersectsSphere(sphere);
+    },
+    forceShot(name) {
+      const s = shots[name];
+      if (!s) return false;
+      forced = s;
+      camera.snapTo(s);
+      return true;
+    },
+    setQuality(q) {
+      rig.setOutline(q !== 'eco');
+      for (const r of extras) r.setOutline(q !== 'eco');
+    },
+    freezeAt(t) {
+      frozenAt = t;
+    },
+    shotNames: () => Object.keys(shots),
+    state: () => director.state(),
+    stats() {
+      const i = renderer.info;
+      return { calls: i.render.calls, triangles: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures };
+    },
+    dispose() {
+      hopper.stop();
+      animator.dispose();
+      rig.dispose();
+      for (const r of extras) r.dispose();
+      fx.dispose();
+      env.dispose();
+      village.dispose();
+      house.dispose();
+      house.props.dispose();
+      disposeMaterials();
+      scene.clear();
+      renderer.renderLists.dispose();
+      if (ownRenderer) renderer.dispose();
+    },
+  };
+}

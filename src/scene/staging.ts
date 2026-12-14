@@ -1,0 +1,104 @@
+import { activity } from '../core/activities/registry';
+import type { ActivityId, OutfitId, RoomId, Zone } from '../core/activities/types';
+import { occurrencesOfDay, outfitAt } from '../core/schedule/resolve';
+import { schoolPhase, type SchoolPhase } from '../core/schedule/schoolDay';
+import type { Occurrence, Planning, Resolved } from '../core/schedule/types';
+import { addDays } from '../core/time/civil';
+import type { Posture } from './contracts';
+import { STAGES_CHAMBRE } from './stages/chambre';
+import { STAGES_CUISINE } from './stages/cuisine';
+import { STAGES_DEHORS } from './stages/dehors';
+import { STAGES_JEUX } from './stages/jeux';
+import { idle, type Stage, type StageTable } from './stages/types';
+
+export { idleFor, onPosture } from './stages/types';
+export type { ExtraSpec, FxSpec, ProgramItem, Stage, StageContext, CastId } from './stages/types';
+
+/**
+ * MISE EN SCÈNE : où est le lapin et ce qu'il fait (ancre, plan, programme de clips, objets posés,
+ * particules, autres personnages). Tout se déduit de (heure, planning) : aucune mémoire cachée.
+ *
+ * Les mises en scène sont rangées par groupe dans scene/stages/ (chambre, cuisine, jeux, dehors) ;
+ * leurs clips dans anim/clips/ (fichier du même nom).
+ */
+
+/** Cible du lapin à un instant donné. */
+export interface Target {
+  /** Clé stable : change seulement quand le lapin doit aller ailleurs ou faire autre chose. */
+  key: string;
+  activity: ActivityId;
+  anchor: string;
+  zone: Zone;
+  room: RoomId;
+  outfit: OutfitId;
+  backpack: boolean;
+  shot: string;
+  /** Images par seconde conseillées pendant l'activité. */
+  fps: number;
+  /** Phase de la journée d'école (null hors école). */
+  phase: SchoolPhase | null;
+  /** Jour de la semaine (0 = dimanche) et mois (0 = janvier) : famille le dimanche, saisons. */
+  dow: number;
+  month: number;
+}
+
+// ───────────────────────────── Mises en scène par activité ─────────────────────────────
+
+const TABLES: StageTable[] = [STAGES_CHAMBRE, STAGES_CUISINE, STAGES_JEUX, STAGES_DEHORS];
+
+/** Mise en scène d'une activité (repli : repos dans la posture de l'ancre). */
+export function stageOf(target: Target, posture: Posture): Stage {
+  for (const t of TABLES) {
+    const e = t[target.activity];
+    if (e) return typeof e === 'function' ? e({ target, posture }) : e;
+  }
+  return { program: [idle(posture)] };
+}
+
+// ───────────────────────────── Cible à un instant donné ─────────────────────────────
+
+/** Ancre et plan de chaque phase de la journée d'école. */
+const SCHOOL: Record<SchoolPhase, { anchor: string; shot: string; room: RoomId }> = {
+  arrivee: { anchor: 'eco.cour', shot: 'ECOLE_COUR', room: 'ecole_cour' },
+  classe: { anchor: 'eco.pupitre', shot: 'ECOLE_CLASSE', room: 'ecole_classe' },
+  recre: { anchor: 'eco.cour', shot: 'ECOLE_COUR', room: 'ecole_cour' },
+  sortie: { anchor: 'eco.cour', shot: 'ECOLE_COUR', room: 'ecole_cour' },
+  cantine: { anchor: 'eco.cantine', shot: 'ECOLE_CANTINE', room: 'ecole_cantine' },
+};
+
+/** Occurrence précédente (la veille si c'est le premier créneau du jour). */
+export function previousOccurrence(planning: Planning, occ: Occurrence): Occurrence | null {
+  if (occ.index > 0) {
+    const day = occurrencesOfDay(planning, occ.day);
+    return day[occ.index - 1] ?? null;
+  }
+  const prev = occurrencesOfDay(planning, addDays(occ.day, -1));
+  return prev[prev.length - 1] ?? null;
+}
+
+/** Où doit être le lapin, et que doit-il faire, à l'instant `now`. */
+export function targetAt(planning: Planning, r: Resolved, now: Date): Target {
+  const def = activity(r.current.activity);
+  const prev = previousOccurrence(planning, r.current);
+  const prevZone = prev ? activity(prev.activity).zone : null;
+  const phase = schoolPhase(r, now, prevZone);
+  const school = phase ? SCHOOL[phase] : null;
+  const anchor = school?.anchor ?? def.ancre;
+  const shot = school?.shot ?? def.plan;
+  const room = school?.room ?? def.piece;
+  return {
+    key: `${def.id}|${anchor}`,
+    activity: def.id,
+    anchor,
+    zone: def.zone,
+    room,
+    outfit: outfitAt(planning, now),
+    backpack: def.zone === 'ecole' && phase !== 'cantine' && phase !== 'classe' && phase !== 'recre',
+    shot,
+    fps: def.fps,
+    phase,
+    dow: now.getDay(),
+    month: now.getMonth(),
+  };
+}
+
