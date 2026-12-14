@@ -12,7 +12,7 @@ import { STAGES_JEUX } from './stages/jeux';
 import { idle, type Stage, type StageTable } from './stages/types';
 
 export { idleFor, onPosture } from './stages/types';
-export type { ExtraSpec, FxSpec, ProgramItem, Stage, StageContext, CastId } from './stages/types';
+export type { ExtraSpec, FxSpec, ProgramItem, Stage, StageContext, StageRuntime, CastId } from './stages/types';
 
 /**
  * MISE EN SCÈNE : où est le lapin et ce qu'il fait (ancre, plan, programme de clips, objets posés,

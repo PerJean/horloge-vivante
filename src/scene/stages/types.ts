@@ -1,9 +1,13 @@
+import type * as THREE from 'three';
 import type { ActivityId, OutfitId } from '../../core/activities/types';
+import type { Animator } from '../../anim/Animator';
 import { CLIPS } from '../../anim/clips';
+import type { CritterRig } from '../../characters/rig';
+import type { PropLibraryImpl } from '../props/PropLibrary';
 import { POSES } from '../../anim/poses';
 import type { ClipDef } from '../../anim/types';
 import type { Posture, V3 } from '../contracts';
-import type { FxKind } from '../fx/Fx';
+import type { Fx, FxKind } from '../fx/Fx';
 import type { Target } from '../staging';
 
 /**
@@ -40,12 +44,38 @@ export interface ExtraSpec {
   outfit?: OutfitId;
 }
 
+/**
+ * Ce que reçoit une mise en scène pour animer le décor pendant l'activité (sablier retourné,
+ * pages du livre, balançoire, assiette qui se vide…). Aucune allocation par image, s'il vous plaît.
+ */
+export interface StageRuntime {
+  /** Secondes depuis l'arrivée sur l'ancre. */
+  t: number;
+  dt: number;
+  /** Progression du créneau ∈ [0, 1]. */
+  progress: number;
+  props: PropLibraryImpl;
+  /** Parties mobiles du décor (maison + village). */
+  parts: Readonly<Record<string, THREE.Object3D>>;
+  fx: Fx;
+  rig: CritterRig;
+  animator: Animator;
+  /** Autres personnages présents (Maman, Papa…), s'ils ont été demandés par `extras`. */
+  extra(who: CastId): { rig: CritterRig; animator: Animator } | null;
+}
+
 export interface Stage {
   program: ProgramItem[];
   /** Objets de la maison rendus visibles pendant l'activité (vaisselle sur la table…). */
   table?: string[];
   fx?: FxSpec[];
   extras?: ExtraSpec[];
+  /** À l'arrivée (après le placement et le premier clip). */
+  enter?(rt: StageRuntime): void;
+  /** À chaque image pendant l'activité (pas pendant les déplacements). */
+  update?(rt: StageRuntime): void;
+  /** Au départ (ou au placement direct ailleurs) : remettre le décor dans son état normal. */
+  exit?(rt: StageRuntime): void;
 }
 
 /** Contexte pour les mises en scène qui dépendent du jour (Papa et Maman le dimanche…). */

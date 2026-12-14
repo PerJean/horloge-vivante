@@ -13,6 +13,7 @@ import type { Posture, Shot, V3 } from './contracts';
 import type { Fx } from './fx/Fx';
 import type { PropLibraryImpl } from './props/PropLibrary';
 import { idleFor, onPosture, stageOf, type CastId, type ExtraSpec, type FxSpec, type ProgramItem, type Stage, type Target } from './staging';
+import type { StageRuntime } from './stages/types';
 
 /**
  * LE METTEUR EN SCÈNE : exécute les transitions décidées par core/director/machine.ts.
@@ -125,11 +126,27 @@ export class Director {
   private progress = 0;
   private attachedTo: THREE.Object3D | null = null;
   private readonly extras = new Map<CastId, ExtraActor>();
+  /** Contexte passé aux mises en scène (réutilisé : aucune allocation par image). */
+  private readonly rt: StageRuntime;
   private readonly tmp = new THREE.Vector3();
   private readonly tmp2 = new THREE.Vector3();
 
   constructor(world: DirectorWorld) {
     this.w = world;
+    this.rt = {
+      t: 0,
+      dt: 0,
+      progress: 0,
+      props: world.props,
+      parts: world.parts,
+      fx: world.fx,
+      rig: world.rig,
+      animator: world.animator,
+      extra: (who) => {
+        const e = this.extras.get(who);
+        return e && e.active ? { rig: e.rig, animator: e.animator } : null;
+      },
+    };
     world.animator.onEvent((name) => {
       if (name === 'mousse') {
         world.rig.sockets.mouth.getWorldPosition(this.tmp);
@@ -246,6 +263,12 @@ export class Director {
         if (done) this.playItem((this.progIndex + 1) % this.program.length, 0.35);
       }
       this.updateFx(dt);
+      if (this.stage?.update) {
+        this.rt.t += dt;
+        this.rt.dt = dt;
+        this.rt.progress = this.progress;
+        this.stage.update(this.rt);
+      }
     }
 
     w.hopper.update(dt);
@@ -273,6 +296,8 @@ export class Director {
     this.runner = null;
     w.hopper.stop();
     w.animator.dropAllProps();
+    this.stage?.exit?.(this.rt);
+    this.stage = null;
     w.props.returnAll();
     this.hideExtras();
     const a = this.anchorOrHome(t.anchor);
@@ -311,6 +336,10 @@ export class Director {
     this.program = this.stage.program;
     this.fxTimers = (this.stage.fx ?? []).map((f, i) => f.every * (0.3 + 0.2 * i));
     this.playItem(0, snapCamera ? 0 : 0.4);
+    this.rt.t = 0;
+    this.rt.dt = 0;
+    this.rt.progress = this.progress;
+    this.stage.enter?.(this.rt);
     // Caméra
     const shot = w.shot(t.shot);
     this.shotName = shot ? t.shot : null;
@@ -471,6 +500,7 @@ export class Director {
     const w = this.w;
     w.animator.dropAllProps();
     for (const n of this.stage?.table ?? []) w.props.returnHome(n);
+    this.stage?.exit?.(this.rt);
     this.hideExtras();
     this.stage = null;
     let t = 0;
