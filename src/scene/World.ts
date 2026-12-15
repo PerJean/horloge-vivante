@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Quality } from '../core/schedule/types';
+import type { RoomId } from '../core/activities/types';
 import type { SkyState } from '../core/sky';
 import { ANCHOR_DEFS, P_ECOLE, P_EGLISE, type AnchorDef } from '../core/nav/layout';
 import type { Route } from '../core/director/machine';
@@ -77,6 +78,10 @@ function frontOf(pos: V3, rotY: number, seated: boolean): V3 {
   if (!seated) return [pos[0], pos[1], pos[2]];
   return [pos[0] + Math.sin(rotY) * 0.5, Math.max(0, pos[1] - 0.5), pos[2] + Math.cos(rotY) * 0.5];
 }
+
+/** Lampe du soir : hauteur au-dessus de l'ancre du lapin et avancée vers la caméra (unités monde). */
+const KEY_LAMP_UP = 1.6;
+const KEY_LAMP_FRONT = 1.5;
 
 export function createWorld(canvas: HTMLCanvasElement, opts: WorldOptions): World {
   const ownRenderer = !opts.renderer;
@@ -171,12 +176,28 @@ export function createWorld(canvas: HTMLCanvasElement, opts: WorldOptions): Worl
   let forced: Shot | null = null;
   let frozenAt: number | null = null;
 
+  // Lampe du soir à la maison : elle éclaire le lapin de face, un peu au-dessus de sa tête, depuis son
+  // ancre (la suspension de la cuisine, juste au-dessus de sa tête, le surexposait ; l'armoire, loin du
+  // plafonnier de la chambre, le laissait dans l'ombre). La nuit, la veilleuse reste à sa place.
+  const keyLamp: V3 = [0, 0, 0];
+  const houseFocus = (room: RoomId | null): ReturnType<House['focus']> => {
+    const f = house.focus(room);
+    const id = director.state().anchor;
+    const a = id ? anchors.get(id) : undefined;
+    if (!f.lampPos || !a || a.room !== room) return f;
+    keyLamp[0] = a.pos[0];
+    // Jamais collée au plafond (tache claire) : au plus à la hauteur de la lampe de la pièce, moins 0,3.
+    keyLamp[1] = Math.min(a.pos[1] + KEY_LAMP_UP, f.lampPos[1] - 0.3);
+    keyLamp[2] = a.pos[2] + KEY_LAMP_FRONT;
+    return { lampPos: keyLamp, nightLightPos: f.nightLightPos };
+  };
+
   const applySky = (sky: SkyState): void => {
     const room = director.currentRoom();
     // Au village, la lampe mobile se place dans la classe, la cantine ou l'église.
     const away = room !== null && (room.startsWith('ecole') || room === 'eglise');
     house.applySky(sky, away ? null : room);
-    env.applySky(sky, away ? village.focus(room) : house.focus(room));
+    env.applySky(sky, away ? village.focus(room) : houseFocus(room));
     village.applySky(sky, away ? room : null);
     lastRoom = room;
   };

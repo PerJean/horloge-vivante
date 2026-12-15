@@ -241,10 +241,32 @@ const jouer: Stage = {
   },
 };
 
+/**
+ * Jardin : le lapin se balance sur la balançoire (il est attaché au siège, il suit le balancement).
+ * L'amplitude monte doucement à l'arrivée ; de temps en temps il rit, puis il ralentit pour souffler.
+ */
+const SWING_PERIOD = 2.6;
+const SWING_AMP = 0.38;
+const jouer_dehors: Stage = {
+  program: [idle('sit', 10), once(CLIPS.laugh, 'sit'), idle('sit', 8), once(CLIPS.look_around, 'sit')],
+  update(rt) {
+    const pivot = rt.parts.balancoire;
+    if (!pivot) return;
+    // Montée en 4 s, puis un cycle de 40 s : 30 s d'élan, 10 s plus calmes.
+    const ramp = Math.min(1, rt.t / 4);
+    const calme = rt.t % 40 > 30 ? 0.45 : 1;
+    pivot.rotation.x = SWING_AMP * ramp * calme * Math.sin((rt.t * 2 * Math.PI) / SWING_PERIOD);
+  },
+  exit(rt) {
+    const pivot = rt.parts.balancoire;
+    if (pivot) pivot.rotation.x = 0;
+  },
+};
+
 /** Salon et jardin : jouer, lire, temps libre, jouer dehors. */
 export const STAGES_JEUX: StageTable = {
   jouer,
-  jouer_dehors: { program: [idle('sit', 14), once(CLIPS.laugh, 'sit')] },
+  jouer_dehors,
   lire: { program: [idle('sit', 16), once(CLIPS.look_around, 'sit')] },
   temps_libre: { program: [idle('sitFloor', 12), once(CLIPS.look_around, 'sitFloor')] },
 };

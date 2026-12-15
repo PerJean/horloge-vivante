@@ -16,7 +16,7 @@ import {
 import type { ClipDef } from '../../anim/types';
 import { MeshBuilder } from '../MeshBuilder';
 import { basic, roomToon, vertexToon } from '../materials';
-import { idle, type ProgramItem, type Stage, type StageRuntime, type StageTable } from './types';
+import { idle, idleFor, onPosture, type ProgramItem, type Stage, type StageRuntime, type StageTable } from './types';
 
 /**
  * CUISINE et SALLE DE BAIN : dents, petit-déjeuner, déjeuner, goûter, dîner.
@@ -594,11 +594,31 @@ const meal = (table: string[], steam: string | null): Stage => ({
   fx: steam ? [{ kind: 'vapeur', every: 1.6, at: { prop: steam }, count: 2, scale: 0.7 }] : [],
 });
 
+/**
+ * Le dimanche, Papa et Maman déjeunent avec lui, assis sur leurs chaises de part et d'autre de la table
+ * (chaises de la cuisine : (−1,2 ; −0,45) et (0,8 ; −0,45), assise 0,48, tournées vers la table).
+ */
+const SEAT_PARENT = 0.48;
+const PARENT_SIT: ProgramItem[] = [
+  { clip: idleFor('sit'), secs: 9 },
+  { clip: onPosture(CLIPS.laugh, 'sit') },
+  { clip: idleFor('sit'), secs: 6 },
+  { clip: onPosture(CLIPS.look_around, 'sit') },
+];
+const dejeunerSemaine = meal(['bol', 'verre_lait'], 'bol');
+const dejeunerFamille: Stage = {
+  ...dejeunerSemaine,
+  extras: [
+    { who: 'maman', pos: [-1.2, SEAT_PARENT, -0.45], rotY: 1.2, outfit: 'dimanche', program: PARENT_SIT },
+    { who: 'papa', pos: [0.8, SEAT_PARENT, -0.45], rotY: -1.2, outfit: 'dimanche', program: PARENT_SIT.slice(2).concat(PARENT_SIT.slice(0, 2)) },
+  ],
+};
+
 /** Cuisine et salle de bain : repas, goûter, dents. */
 export const STAGES_CUISINE: StageTable = {
   petit_dej: meal(['bol', 'tartine', 'verre_lait'], 'bol'),
   gouter: meal(['pain_chocolat', 'compote'], null),
-  dejeuner: meal(['bol', 'verre_lait'], 'bol'),
+  dejeuner: ({ target }) => (target.dow === 0 ? dejeunerFamille : dejeunerSemaine),
   diner: meal(['soupe', 'verre_lait'], 'soupe'),
   dents,
 };

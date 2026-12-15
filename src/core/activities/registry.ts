@@ -46,7 +46,7 @@ const DEFS: ActivityDef[] = [
   },
   {
     id: 'jouer_dehors', mot: 'Dehors', groupe: 'jouer dehors', couleur: '#7DBA62',
-    zone: 'jardin', piece: 'jardin', ancre: 'jar.balancoire', plan: 'JARDIN', tenue: 'keep', fps: 24,
+    zone: 'jardin', piece: 'jardin', ancre: 'jar.balancoire', plan: 'JARDIN_BALANCOIRE', tenue: 'keep', fps: 24,
     phrase: 'On va jouer dehors !', rappel: 'on va dehors', annonce: true, choisissable: true,
   },
   {
