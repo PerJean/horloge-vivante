@@ -33,6 +33,12 @@ const mouth = pose(leftPawOnTable, {
   forearmR: { r: [0.56, 0.68, 0] },
 });
 
+/** Cuillère tenue dans la patte droite (prise réglée avec les poses ci-dessus). */
+export const SPOON_PROP = { name: 'cuillere', socket: 'handR', rot: [0.96, 1.61, 1.54] } as const satisfies NonNullable<ClipDef['props']>[number];
+
+/** Poses de la cuillère (pour les autres clips de repas : la cuillère reste dans la patte). */
+export const SPOON_POSES = { rest, dip, scoop, mouth, leftPawOnTable } as const;
+
 export const eatSpoon: ClipDef = {
   name: 'eatSpoon',
   duration: 6,
@@ -67,5 +73,5 @@ export const eatSpoon: ClipDef = {
     { t: 2.3, name: 'bouchee' },
   ],
   exitAt: [0],
-  props: [{ name: 'cuillere', socket: 'handR', rot: [0.96, 1.61, 1.54] }],
+  props: [SPOON_PROP],
 };
