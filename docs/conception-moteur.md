@@ -2,7 +2,7 @@
 
 # Horloge vivante : spécification de l'architecture, du lapin et du système d'animation
 
-Versions vérifiées sur npm le 14/12/2026. Aucun fichier n'a été créé : le dossier `C:\Users\pierr\source\repos\horlogeVivante` est toujours vide.
+Versions vérifiées sur npm le 14/12/2026. Aucun fichier n'avait encore été créé : le dossier du projet était vide.
 
 ---
 
