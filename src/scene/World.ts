@@ -82,6 +82,8 @@ function frontOf(pos: V3, rotY: number, seated: boolean): V3 {
 /** Lampe du soir : hauteur au-dessus de l'ancre du lapin et avancée vers la caméra (unités monde). */
 const KEY_LAMP_UP = 1.6;
 const KEY_LAMP_FRONT = 1.5;
+/** Pièces où la lampe du soir suit le lapin ; la salle de bain, petite, garde son plafonnier (un mur trop proche brûlerait l'image). */
+const KEY_LAMP_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>(['cuisine', 'chambre', 'salon', 'entree']);
 
 export function createWorld(canvas: HTMLCanvasElement, opts: WorldOptions): World {
   const ownRenderer = !opts.renderer;
@@ -184,7 +186,7 @@ export function createWorld(canvas: HTMLCanvasElement, opts: WorldOptions): Worl
     const f = house.focus(room);
     const id = director.state().anchor;
     const a = id ? anchors.get(id) : undefined;
-    if (!f.lampPos || !a || a.room !== room) return f;
+    if (!f.lampPos || !a || a.room !== room || !KEY_LAMP_ROOMS.has(room)) return f;
     keyLamp[0] = a.pos[0];
     // Jamais collée au plafond (tache claire) : au plus à la hauteur de la lampe de la pièce, moins 0,3.
     keyLamp[1] = Math.min(a.pos[1] + KEY_LAMP_UP, f.lampPos[1] - 0.3);
