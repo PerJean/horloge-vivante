@@ -149,6 +149,7 @@ describe('cible du lapin', () => {
     expect(at('2027-01-12T02:00:00').anchor).toBe('ch.dodo');
     expect(at('2027-01-11T20:05:00').anchor).toBe('sdb.lavabo');
     expect(at('2027-01-17T09:45:00').anchor).toBe('egl.banc');
+    expect(at('2027-01-17T11:08:00').anchor).toBe('egl.cierges'); // allume un lumignon à la fin
     expect(at('2027-01-13T12:15:00').activity).toBe('dejeuner'); // mercredi midi à la maison
   });
 

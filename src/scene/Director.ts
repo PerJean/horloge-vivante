@@ -362,6 +362,9 @@ export class Director {
       else w.camera.goTo(shot);
     }
     w.camera.breath = t.activity === 'dormir' ? 0.5 : 1;
+    // Portail ouvert seulement à l'arrivée et à la sortie de l'école ; porte de l'église refermée.
+    w.village?.setGate(t.zone === 'ecole' && (t.phase === 'arrivee' || t.phase === 'sortie') ? 1 : 0);
+    w.village?.setChurchDoor(0);
   }
 
   private playItem(i: number, fade: number): void {
@@ -605,6 +608,9 @@ export class Director {
     const w = this.w;
     const pts = [...w.route(route)];
     if (dir === 'retour') pts.reverse();
+    // On ouvre le portail de l'école ou la porte de l'église pour passer.
+    if (route === 'ecole') w.village?.setGate(1);
+    else w.village?.setChurchDoor(1);
     w.camera.follow(w.rig.root);
     return this.runMoves(`travel:${route}`, [{ kind: 'hops', pts, speed: ROUTE_SPEED }], null);
   }

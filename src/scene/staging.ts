@@ -83,8 +83,11 @@ export function targetAt(planning: Planning, r: Resolved, now: Date): Target {
   const prevZone = prev ? activity(prev.activity).zone : null;
   const phase = schoolPhase(r, now, prevZone);
   const school = phase ? SCHOOL[phase] : null;
-  const anchor = school?.anchor ?? def.ancre;
-  const shot = school?.shot ?? def.plan;
+  // Église : dans les 12 dernières minutes (créneau d'au moins 40 min), il va allumer un lumignon.
+  const slotMs = r.end.getTime() - r.current.start.getTime();
+  const cierges = def.id === 'eglise' && slotMs >= 40 * 60_000 && r.remainingMs <= 12 * 60_000;
+  const anchor = school?.anchor ?? (cierges ? 'egl.cierges' : def.ancre);
+  const shot = school?.shot ?? (cierges ? 'EGLISE_CIERGES' : def.plan);
   const room = school?.room ?? def.piece;
   return {
     key: `${def.id}|${anchor}`,
