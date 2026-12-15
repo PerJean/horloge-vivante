@@ -53,8 +53,21 @@ export interface DirectorWorld {
   anchor(id: string): AnchorInfo | null;
   shot(id: string): Shot | null;
   route(r: Route): readonly V3[];
+  /** Commandes du village (portail, cloche, lumignon, porte de l'église) ; facultatif (tests). */
+  village?: VillageControls;
   /** Fabrique un autre personnage (Maman, Papa, copains…) ; facultatif (tests). */
   makeExtra?(who: CastId): { rig: CritterRig; animator: Animator } | null;
+}
+
+export interface VillageControls {
+  /** Portail de l'école : 0 fermé, 1 ouvert. */
+  setGate(open: number): void;
+  /** La cloche de l'église se balance pendant `seconds` secondes. */
+  ringBell(seconds?: number): void;
+  /** Flamme du lumignon que le lapin allume : 0 éteinte, 1 allumée. */
+  setCandle(p: number): void;
+  /** Porte de l'église : 0 fermée, 1 ouverte. */
+  setChurchDoor(open: number): void;
 }
 
 /** Un autre personnage en scène : il joue son propre programme en boucle. */
@@ -142,6 +155,7 @@ export class Director {
       fx: world.fx,
       rig: world.rig,
       animator: world.animator,
+      village: world.village ?? null,
       extra: (who) => {
         const e = this.extras.get(who);
         return e && e.active ? { rig: e.rig, animator: e.animator } : null;

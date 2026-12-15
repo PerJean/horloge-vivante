@@ -130,10 +130,9 @@ export function createWorld(canvas: HTMLCanvasElement, opts: WorldOptions): Worl
 
   const shots: Record<string, Shot> = { ...village.shots, ...house.shots };
   const parts: Record<string, THREE.Object3D> = { ...village.parts, ...house.parts };
-  const villagePaths = (village as Village & { paths?: Partial<Record<Route, readonly V3[]>> }).paths;
   const routes: Record<Route, readonly V3[]> = {
-    ecole: villagePaths?.ecole ?? P_ECOLE,
-    eglise: villagePaths?.eglise ?? P_EGLISE,
+    ecole: village.paths.ecole.length ? village.paths.ecole : P_ECOLE,
+    eglise: village.paths.eglise.length ? village.paths.eglise : P_EGLISE,
   };
 
   const extras: CritterRig[] = [];
@@ -149,6 +148,12 @@ export function createWorld(canvas: HTMLCanvasElement, opts: WorldOptions): Worl
     anchor: (id) => anchors.get(id) ?? null,
     shot: (id) => shots[id] ?? null,
     route: (r) => routes[r],
+    village: {
+      setGate: (v) => village.setGate(v),
+      ringBell: (s) => village.ringBell(s),
+      setCandle: (v) => village.setCandle(v),
+      setChurchDoor: (v) => village.setChurchDoor(v),
+    },
     makeExtra: (who) => {
       const outline = opts.quality !== 'eco';
       const r =
@@ -168,9 +173,11 @@ export function createWorld(canvas: HTMLCanvasElement, opts: WorldOptions): Worl
 
   const applySky = (sky: SkyState): void => {
     const room = director.currentRoom();
-    house.applySky(sky, room);
-    env.applySky(sky, house.focus(room));
-    village.applySky(sky);
+    // Au village, la lampe mobile se place dans la classe, la cantine ou l'église.
+    const away = room !== null && (room.startsWith('ecole') || room === 'eglise');
+    house.applySky(sky, away ? null : room);
+    env.applySky(sky, away ? village.focus(room) : house.focus(room));
+    village.applySky(sky, away ? room : null);
     lastRoom = room;
   };
 

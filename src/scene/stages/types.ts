@@ -4,6 +4,7 @@ import type { Animator } from '../../anim/Animator';
 import { CLIPS } from '../../anim/clips';
 import type { CritterRig } from '../../characters/rig';
 import type { PropLibraryImpl } from '../props/PropLibrary';
+import type { VillageControls } from '../Director';
 import { POSES } from '../../anim/poses';
 import type { ClipDef } from '../../anim/types';
 import type { Posture, V3 } from '../contracts';
@@ -60,6 +61,8 @@ export interface StageRuntime {
   fx: Fx;
   rig: CritterRig;
   animator: Animator;
+  /** Commandes du village (portail de l'école, cloche, lumignon, porte de l'église), null en test. */
+  village: VillageControls | null;
   /** Autres personnages présents (Maman, Papa…), s'ils ont été demandés par `extras`. */
   extra(who: CastId): { rig: CritterRig; animator: Animator } | null;
 }

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#F6EEE3" />
+    <title>Vitrine : le village (école, église, chemins)</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #F6EEE3; overflow: hidden; }
+      #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+      #info { position: fixed; left: 8px; top: 6px; font: 12px/1.3 system-ui, sans-serif; color: #3E3A48; background: #FFF8EEcc; padding: 3px 6px; border-radius: 6px; }
+    </style>
+  </head>
+  <body>
+    <!--
+      Vitrine de développement du village (src/debug/VillageShowcase.ts).
+      ?shot=ILE|ECOLE_CLASSE|ECOLE_CANTINE|ECOLE_COUR|ECOLE_DEHORS|EGLISE|EGLISE_BANC|EGLISE_CIERGES|EGLISE_DEHORS|CHEMIN_ECOLE|CHEMIN_EGLISE
+      &at=2027-01-11T10:00   heure simulée (ciel, horloges)
+      &capsules=1            capsules de 1,15 u (+ oreilles, nez = cap) sur les ancres de la pièce du plan (un seul lapin
+                             principal, copains, maîtresse, parents) ; &capsules=all : toutes les ancres
+      &ui=1                  HUD réel (ui/hud.css : horloge en bas à gauche, bulle en bas à droite, badge en haut) :
+                             widgets en gris, zone libre en pointillés (ui/hudModel.computeFreeRect), cadrage
+                             exactement comme CameraRig ; &ui=droite : 30 % de la largeur réservés à droite
+      &house=1               la vraie maison et l'île (sinon une maison « placeholder » et les amorces de dalles)
+      &dots=1                points des chemins suivis par le lapin (rouge : école, bleu : église)
+      &info=0                masque le bandeau d'information (qui donne la hauteur du lapin principal à l'écran)
+      &bell=1                fait sonner la cloche · &gate=0..1 ouverture du portail · &candle=0..1 nouveau lumignon
+    -->
+    <canvas id="scene"></canvas>
+    <div id="info"></div>
+    <script type="module" src="/src/debug/VillageShowcase.ts"></script>
+  </body>
+</html>
