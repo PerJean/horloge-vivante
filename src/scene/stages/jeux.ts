@@ -890,16 +890,10 @@ const lire: Stage = {
 // ───────────────────────────── JOUER DEHORS : la balançoire ─────────────────────────────
 
 const SWING_AMP = 0.38;
-/** Écartement des cordes : sa grosse tête passe entre elles (0,27 → 0,40 de chaque côté). */
-const CORDES = 0.4 / 0.27;
 
 /** Il est attaché au siège ; jambes et buste donnent l'élan (clip calé sur le balancement). */
 const balancoire: Stage = {
   program: [{ clip: dehors_balance, secs: 1e9 }],
-  enter(rt) {
-    const corps = rt.parts.balancoire?.getObjectByName('balancoire_corps');
-    if (corps) corps.scale.x = CORDES;
-  },
   update(rt) {
     const pivot = rt.parts.balancoire;
     if (!pivot) return;
@@ -917,8 +911,6 @@ const balancoire: Stage = {
     const pivot = rt.parts.balancoire;
     if (!pivot) return;
     pivot.rotation.x = 0;
-    const corps = pivot.getObjectByName('balancoire_corps');
-    if (corps) corps.scale.x = 1;
   },
 };
 

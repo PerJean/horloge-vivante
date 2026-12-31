@@ -83,3 +83,6 @@ dents: {
 3. Ses clips vont dans `src/anim/clips/<groupe>.ts`, exportés dans `CLIPS_<GROUPE>`.
 4. Pour vérifier : `/?test=1&snap=1&at=2027-01-11T20:05` (heure), `&activity=dents` (forcer),
    `&clipTime=3` (figer), `&camera=SDB_LAVABO` (plan), puis `node scripts/shot.mjs` ou `node scripts/seq.mjs`.
+   Pour relire une scène entière sur une seule image : `node scripts/film.mjs "<url>" <sortie.png> 12 2000 1`
+   (`TOUCHE=5000` devant la commande touche le lapin à 5 s). `&stageFrom=<clip>` commence les repas et les jeux
+   par ce geste (serveur de développement seulement).

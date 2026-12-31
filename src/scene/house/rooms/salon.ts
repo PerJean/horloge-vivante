@@ -56,7 +56,8 @@ export function buildSalon(ctx: RoomCtx): RoomResult {
     x.box(0.05, 2.0, 0.34, C.boisFonce, { pos: [-0.675, 1.0, 0] });
     x.box(0.05, 2.0, 0.34, C.boisFonce, { pos: [0.675, 1.0, 0] });
     x.roundedBox(1.44, 0.06, 0.38, 0.02, C.boisFonce, { pos: [0, 1.99, 0.01] });
-    x.box(1.32, 1.96, 0.02, '#A87A55', { pos: [0, 1.0, -0.16] });
+    // 2 cm devant le soubassement du mur : à fleur, les deux surfaces scintillaient.
+    x.box(1.32, 1.96, 0.02, '#A87A55', { pos: [0, 1.0, -0.14] });
     for (const sy of [0.04, 0.52, 1.0, 1.48]) x.box(1.32, 0.035, 0.32, C.bois, { pos: [0, sy, 0] });
     // globe et avion jouet sur le dessus
     x.cylinder(0.08, 0.1, 0.03, C.boisFonce, { pos: [-0.45, 2.035, 0] }, 12);

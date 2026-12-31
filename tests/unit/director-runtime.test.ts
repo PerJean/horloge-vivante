@@ -37,7 +37,7 @@ function setup() {
     shot: (id) => house.shots[id] ?? null,
     route: (r) => (r === 'ecole' ? P_ECOLE : P_EGLISE),
   });
-  return { director, rig, house };
+  return { director, rig, house, animator };
 }
 
 const planning = defaultPlanning();
@@ -134,6 +134,18 @@ describe('metteur en scène', () => {
     expect(director.react()).toBe(true);
     expect(director.state().clip).toContain('laugh');
   });
+
+  it('reprend le geste au même instant après le rire', () => {
+    const { director, animator } = setup();
+    director.setTarget(at('2027-01-11T20:05:00'), { snap: true });
+    run(director, 6, () => false);
+    const avant = { clip: animator.currentClip, time: animator.clipTime };
+    expect(director.react()).toBe(true);
+    run(director, 10, () => !String(director.state().clip).includes('laugh'));
+    expect(animator.currentClip).toBe(avant.clip);
+    expect(animator.clipTime).toBeGreaterThanOrEqual(avant.time - 0.05);
+    expect(animator.clipTime).toBeLessThan(avant.time + 0.3);
+  });
 });
 
 describe('cible du lapin', () => {
@@ -169,6 +181,14 @@ describe('cible du lapin', () => {
     const cible = (iso: string) => targetAt(court, resolveAt(court, new Date(iso)), new Date(iso));
     expect(cible('2027-01-13T13:20:00').anchor).toBe('jar.potager');
     expect(cible('2027-01-13T13:31:00')).toMatchObject({ activity: 'jouer_dehors', anchor: 'jar.potager' });
+  });
+
+  it('cadre de près le lapin qui mange seul, et large les repas en famille', () => {
+    expect(at('2027-01-11T07:20:00').shot).toBe('CUISINE_SEUL');
+    expect(at('2027-01-11T16:40:00').shot).toBe('CUISINE_SEUL');
+    expect(at('2027-01-13T12:15:00').shot).toBe('CUISINE_SEUL'); // mercredi midi
+    expect(at('2027-01-17T12:15:00').shot).toBe('CUISINE_TABLE'); // dimanche midi
+    expect(at('2027-01-11T19:15:00').shot).toBe('CUISINE_TABLE'); // dîner
   });
 
   it('a une clé stable pendant un créneau', () => {

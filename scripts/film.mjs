@@ -2,6 +2,7 @@
 // (clip joué, étape de transition, heure). Pratique pour relire un geste ou une mise en scène entière.
 //
 // Usage : node scripts/film.mjs "<url>" <sortie.png> [nombre=12] [intervalle_ms=2000] [zoom=0] [LxH=1180x820]
+//   Variable TOUCHE=<ms> : touche le lapin une fois à cet instant (réaction au toucher en plein geste).
 //   zoom : 0 = image entière ; 1 = cadrage serré sur le lapin (carré) ; 2 = encore plus serré.
 //
 // Le rechargement à chaud de Vite est neutralisé : modifier un fichier pendant la prise ne relance pas la page.
@@ -33,6 +34,8 @@ await page.waitForTimeout(400);
 
 const cells = [];
 const t0 = Date.now();
+const toucheA = process.env.TOUCHE ? Number(process.env.TOUCHE) : null;
+let touche = false;
 for (let i = 0; i < Number(n); i++) {
   const wait = t0 + i * Number(every) - Date.now();
   if (wait > 0) await page.waitForTimeout(wait);
@@ -40,6 +43,11 @@ for (let i = 0; i < Number(n); i++) {
     st: window.__horloge.getState(),
     at: window.__horloge.bunnyOnScreen(),
   }));
+  if (toucheA !== null && !touche && Date.now() - t0 >= toucheA && at) {
+    touche = true;
+    console.log('(touché)', await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, at));
+    await page.mouse.click(at.x, at.y);
+  }
   let clip;
   if (Number(zoom) > 0 && at) {
     const side = Math.min(w, h, Number(zoom) === 1 ? 560 : 380);
@@ -57,6 +65,7 @@ for (let i = 0; i < Number(n); i++) {
   console.log(label);
 }
 
+await page.close();
 const cols = 4;
 const sheet = await browser.newPage({ viewport: { width: 1520, height: 400 } });
 await sheet.setContent(`<style>

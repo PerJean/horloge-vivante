@@ -206,12 +206,13 @@ export function buildSwing(mat: THREE.Material): { pivot: THREE.Group; seat: THR
   pivot.name = 'balancoire';
   pivot.position.set(...SWING_PIVOT);
   const m = new LowBuilder();
-  for (const sx of [-0.27, 0.27]) {
+  // Cordes assez écartées pour que sa grosse tête passe entre elles.
+  for (const sx of [-0.4, 0.4]) {
     m.cylinder(0.018, 0.018, SWING_ROPE - 0.04, '#E8DCC8', { pos: [sx, -(SWING_ROPE - 0.04) / 2, 0] }, 5);
     m.torus(0.035, 0.012, C.encre, { pos: [sx, 0, 0], rot: [0, Math.PI / 2, 0] }, Math.PI * 2, 4, 8);
   }
-  m.roundedBox(0.66, 0.06, 0.3, 0.025, C.rouge, { pos: [0, -SWING_ROPE - 0.03, 0] });
-  m.roundedBox(0.6, 0.02, 0.24, 0.01, '#F08A7E', { pos: [0, -SWING_ROPE + 0.002, 0] });
+  m.roundedBox(0.98, 0.06, 0.3, 0.025, C.rouge, { pos: [0, -SWING_ROPE - 0.03, 0] });
+  m.roundedBox(0.89, 0.02, 0.24, 0.01, '#F08A7E', { pos: [0, -SWING_ROPE + 0.002, 0] });
   const mesh = m.mesh(mat, 'balancoire_corps');
   pivot.add(mesh);
   const seat = new THREE.Object3D();

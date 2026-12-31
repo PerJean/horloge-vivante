@@ -28,6 +28,8 @@ const SCENES = [
   ['2027-01-11T20:20', 'Lundi 20:20'],
   ['2027-01-11T23:00', 'Lundi 23:00'],
   ['2027-01-13T12:15', 'Mercredi 12:15'],
+  ['2027-01-13T13:17', 'Mercredi 13:17'],
+  ['2027-01-13T13:31', 'Mercredi 13:31'],
   ['2027-01-13T14:30', 'Mercredi 14:30'],
   ['2027-01-17T09:45', 'Dimanche 09:45'],
   ['2027-01-17T12:30', 'Dimanche 12:30'],
@@ -36,18 +38,26 @@ const SCENES = [
 const browser = await chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
-const page = await browser.newPage({ viewport: { width: 1180, height: 820 }, timezoneId: 'Europe/Paris', locale: 'fr-FR' });
-const files = [];
-for (const [at, label] of SCENES) {
-  await page.goto(`${base}/?test=1&snap=1&freeze=1&at=${at}`);
-  await page.waitForFunction(() => window.__horloge?.ready === true, null, { timeout: 60_000 });
-  await page.waitForTimeout(1500);
-  const st = await page.evaluate(() => window.__horloge.getState());
-  const file = `${dir}/${at.replace(/[:]/g, '')}-${st.activity}.png`;
-  await page.screenshot({ path: file });
-  files.push({ file, label: `${label} · ${st.activity}` });
-  console.log(`${label} → ${st.activity} (${st.world.anchor})`);
+const files = new Array(SCENES.length);
+/** Capture les scènes de la file, l'une après l'autre ; trois pages se partagent la file. */
+let suivante = 0;
+async function capture() {
+  const page = await browser.newPage({ viewport: { width: 1180, height: 820 }, timezoneId: 'Europe/Paris', locale: 'fr-FR' });
+  while (suivante < SCENES.length) {
+    const i = suivante++;
+    const [at, label] = SCENES[i];
+    await page.goto(`${base}/?test=1&snap=1&freeze=1&at=${at}`);
+    await page.waitForFunction(() => window.__horloge?.ready === true, null, { timeout: 60_000 });
+    await page.waitForTimeout(1500);
+    const st = await page.evaluate(() => window.__horloge.getState());
+    const file = `${dir}/${at.replace(/[:]/g, '')}-${st.activity}.png`;
+    await page.screenshot({ path: file });
+    files[i] = { file, label: `${label} · ${st.activity}` };
+    console.log(`${label} → ${st.activity} (${st.world.anchor})`);
+  }
+  await page.close();
 }
+await Promise.all([capture(), capture(), capture()]);
 
 // Planche : une page HTML qui assemble les captures, capturée à son tour.
 const cols = 4;
@@ -59,6 +69,7 @@ const cells = files
     return `<figure><img src="data:image/png;base64,${b64}"><figcaption>${label}</figcaption></figure>`;
   })
   .join('');
+const page = await browser.newPage();
 const html = `<!doctype html><meta charset="utf-8"><style>
   body{margin:0;padding:16px;background:#F6EEE3;font:600 15px system-ui;color:#3b3550}
   main{display:grid;grid-template-columns:repeat(${cols},${cellW}px);gap:12px}

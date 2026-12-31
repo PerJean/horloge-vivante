@@ -854,8 +854,6 @@ const table = {
   bolTilt: 0,
   vapeur: 0,
   fins: 0,
-  lampe: null as THREE.Object3D | null,
-  lampeY: 0,
 };
 
 /** Bouchées déjà prises au début d'un cycle : la tartine entière au début du repas, une croûte à la fin. */
@@ -1092,8 +1090,6 @@ function boucheeVisible(rt: StageRuntime): boolean {
   return false;
 }
 
-const LAMPE_MONTE = 0.24;
-
 /** Un repas : la table mise, le programme, et tout ce qui se vide, se prend et se repose. */
 function repas(cfg: Repas, program: ProgramItem[]): Stage {
   const couvert = cfg.couvert ? couverts[cfg.couvert] : null;
@@ -1154,8 +1150,6 @@ function repas(cfg: Repas, program: ProgramItem[]): Stage {
       const nappe = rt.parts.nappe_dimanche;
       if (cfg.nappe && nappe) nappe.visible = true;
       // La suspension passe devant les oreilles : elle remonte un peu pendant le repas.
-      table.lampe = rt.parts.suspension ?? null;
-      if (table.lampe) table.lampeY = table.lampe.position.y;
     },
     update(rt) {
       const a = rt.animator;
@@ -1245,7 +1239,6 @@ function repas(cfg: Repas, program: ProgramItem[]): Stage {
         }
       }
 
-      if (table.lampe) table.lampe.position.y = table.lampeY + LAMPE_MONTE * smooth(rt.t / 0.8);
     },
     exit(rt) {
       couvert?.reset(rt);
@@ -1267,8 +1260,6 @@ function repas(cfg: Repas, program: ProgramItem[]): Stage {
       dresseParents(rt, false);
       const nappe = rt.parts.nappe_dimanche;
       if (nappe) nappe.visible = false;
-      if (table.lampe) table.lampe.position.y = table.lampeY;
-      table.lampe = null;
       table.surgit = null;
       repasCues.reset();
     },

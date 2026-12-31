@@ -79,11 +79,19 @@ function frontOf(pos: V3, rotY: number, seated: boolean): V3 {
   return [pos[0] + Math.sin(rotY) * 0.5, Math.max(0, pos[1] - 0.5), pos[2] + Math.cos(rotY) * 0.5];
 }
 
-/** Lampe du soir : hauteur au-dessus de l'ancre du lapin et avancée vers la caméra (unités monde). */
+/** Lampe du soir : hauteur au-dessus de l'ancre du lapin (unités monde). */
 const KEY_LAMP_UP = 1.6;
-const KEY_LAMP_FRONT = 1.5;
-/** Pièces où la lampe du soir suit le lapin ; la salle de bain, petite, garde son plafonnier (un mur trop proche brûlerait l'image). */
-const KEY_LAMP_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>(['cuisine', 'chambre', 'salon', 'entree']);
+/**
+ * Pièces où la lampe du soir suit le lapin : avancée vers la caméra, et hauteur maximale si elle diffère
+ * de la règle générale. Dans la cuisine elle recule, pour ne brûler ni la table ni Papa et Maman au dîner.
+ * La salle de bain, petite, garde son plafonnier (un mur trop proche brûlerait l'image).
+ */
+const KEY_LAMP_ROOMS: Partial<Record<RoomId, { front: number; max?: number }>> = {
+  cuisine: { front: 2.4, max: 2.15 },
+  chambre: { front: 1.5 },
+  salon: { front: 1.5 },
+  entree: { front: 1.5 },
+};
 
 export function createWorld(canvas: HTMLCanvasElement, opts: WorldOptions): World {
   const ownRenderer = !opts.renderer;
@@ -186,11 +194,12 @@ export function createWorld(canvas: HTMLCanvasElement, opts: WorldOptions): Worl
     const f = house.focus(room);
     const id = director.state().anchor;
     const a = id ? anchors.get(id) : undefined;
-    if (!f.lampPos || !a || a.room !== room || !KEY_LAMP_ROOMS.has(room)) return f;
+    const reglage = room ? KEY_LAMP_ROOMS[room] : undefined;
+    if (!f.lampPos || !a || a.room !== room || !reglage) return f;
     keyLamp[0] = a.pos[0];
     // Jamais collée au plafond (tache claire) : au plus à la hauteur de la lampe de la pièce, moins 0,3.
-    keyLamp[1] = Math.min(a.pos[1] + KEY_LAMP_UP, f.lampPos[1] - 0.3);
-    keyLamp[2] = a.pos[2] + KEY_LAMP_FRONT;
+    keyLamp[1] = Math.min(a.pos[1] + KEY_LAMP_UP, reglage.max ?? f.lampPos[1] - 0.3);
+    keyLamp[2] = a.pos[2] + reglage.front;
     return { lampPos: keyLamp, nightLightPos: f.nightLightPos };
   };
 

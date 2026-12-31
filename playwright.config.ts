@@ -8,8 +8,9 @@ export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 90_000,
   expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.02 } },
-  fullyParallel: false,
-  workers: 1,
+  // Chaque test ouvre sa propre page : 4 à la fois en local (le rendu logiciel est gourmand), 2 ailleurs.
+  fullyParallel: true,
+  workers: process.env.CI ? 2 : 4,
   reporter: [['list']],
   use: {
     baseURL: 'http://localhost:4173',

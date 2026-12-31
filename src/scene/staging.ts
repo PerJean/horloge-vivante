@@ -104,7 +104,9 @@ export function targetAt(planning: Planning, r: Resolved, now: Date): Target {
   const cierges = def.id === 'eglise' && slotMs >= 40 * 60_000 && r.remainingMs <= 12 * 60_000;
   const coin = def.id === 'jouer_dehors' ? coinDuJardin(r, now) : null;
   const anchor = school?.anchor ?? coin?.anchor ?? (cierges ? 'egl.cierges' : def.ancre);
-  const shot = school?.shot ?? coin?.shot ?? (cierges ? 'EGLISE_CIERGES' : def.plan);
+  // À table, plan plus serré quand il mange seul ; plan large le dimanche midi et au dîner, en famille.
+  const seul = def.id === 'petit_dej' || def.id === 'gouter' || (def.id === 'dejeuner' && now.getDay() !== 0);
+  const shot = school?.shot ?? coin?.shot ?? (cierges ? 'EGLISE_CIERGES' : seul ? 'CUISINE_SEUL' : def.plan);
   const room = school?.room ?? def.piece;
   return {
     key: `${def.id}|${anchor}`,

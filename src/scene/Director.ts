@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { ClipDef } from '../anim/types';
 import type { ActivityId, OutfitId, RoomId, Zone } from '../core/activities/types';
 import { estimateMs, planTransition, shouldSnap, type Route, type Situation, type Step } from '../core/director/machine';
 import { findPath, findPathToPos, estimateDuration, type PathResult } from '../core/nav/pathfind';
@@ -133,6 +134,8 @@ export class Director {
   private progLeft = 0;
   private fxTimers: number[] = [];
   private reacting = 0;
+  /** Geste interrompu par un toucher, repris au même instant après le rire. */
+  private readonly touched = { clip: null as ClipDef | null, time: 0 };
   private snaps = 0;
   private transitions = 0;
   private shotName: string | null = null;
@@ -223,6 +226,8 @@ export class Director {
       this.w.animator.kickEars(3);
       return true;
     }
+    this.touched.clip = this.w.animator.currentClip;
+    this.touched.time = this.w.animator.clipTime;
     this.w.animator.play(onPosture(CLIPS.laugh, this.posture), { fade: 0.2 });
     this.w.animator.kickEars(6);
     this.reacting = CLIPS.laugh.duration;
@@ -269,7 +274,7 @@ export class Director {
     if (!this.busy && this.program.length) {
       if (this.reacting > 0) {
         this.reacting -= dt;
-        if (this.reacting <= 0) this.playItem(this.progIndex, 0.3);
+        if (this.reacting <= 0) this.resumeAfterLaugh();
       } else {
         this.progLeft -= dt;
         const item = this.program[this.progIndex] as ProgramItem;
@@ -365,6 +370,17 @@ export class Director {
     // Portail ouvert seulement à l'arrivée et à la sortie de l'école ; porte de l'église refermée.
     w.village?.setGate(t.zone === 'ecole' && (t.phase === 'arrivee' || t.phase === 'sortie') ? 1 : 0);
     w.village?.setChurchDoor(0);
+  }
+
+  /**
+   * Après le rire, le geste reprend où il en était : relancé du début, il ferait sauter les objets tenus
+   * (brosse, bol, livre).
+   */
+  private resumeAfterLaugh(): void {
+    const { clip, time } = this.touched;
+    if (clip) this.w.animator.play(clip, { time, fade: 0.3 });
+    else this.playItem(this.progIndex, 0.3);
+    this.touched.clip = null;
   }
 
   private playItem(i: number, fade: number): void {
@@ -599,8 +615,8 @@ export class Director {
       moves.push({ kind: 'hops', pts: [a.pos], speed: WALK_SPEED, endRotY: a.rotY });
     }
 
-    // Caméra : on suit le lapin s'il change de pièce
-    if (!fromAnchor || fromAnchor.room !== a.room) w.camera.follow(w.rig.root);
+    // Caméra : on suit le lapin s'il change de pièce, ou de coin du jardin (les plans y sont serrés)
+    if (!fromAnchor || fromAnchor.room !== a.room || a.room === 'jardin') w.camera.follow(w.rig.root);
     return this.runMoves(mode, moves, a);
   }
 

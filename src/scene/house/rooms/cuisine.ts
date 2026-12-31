@@ -172,7 +172,7 @@ export function buildCuisine(ctx: RoomCtx): RoomResult {
 
   // ── Cadre au-dessus de la table, cordon de la suspension ──
   wallFrame(mb, -0.55, 1.95, Z_BACK, 0.38, 0.3, C.moutarde, '#FFF3DC', 'lapin');
-  mb.cylinder(0.008, 0.008, 0.36, C.encre, { pos: [-0.2, 2.42, -0.35] }, 4);
+  mb.cylinder(0.008, 0.008, 0.12, C.encre, { pos: [-0.2, 2.54, -0.35] }, 4);
   mb.cylinder(0.06, 0.06, 0.02, C.tranche, { pos: [-0.2, 2.59, -0.35] }, 10);
 
   // ── Horloge murale à l'heure réelle (0,7 ; 2,15 ; −1,96), au-dessus de la coulisse ──
@@ -225,7 +225,8 @@ export function buildCuisine(ctx: RoomCtx): RoomResult {
     s.lathe([[0.07, 0.09], [0.25, -0.09]], '#FFE9B0', {}, 20);
     s.sphere(0.07, '#FFF6D8', { pos: [0, -0.04, 0] }, 12, 8);
     const shade = s.mesh(ctx.mats.lamp, 'suspension');
-    shade.position.set(-0.2, 2.13, -0.35);
+    // Assez haute pour dégager les oreilles du lapin et de ses parents à table.
+    shade.position.set(-0.2, 2.37, -0.35);
     ctx.part('suspension', shade);
   }
 
