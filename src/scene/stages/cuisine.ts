@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { CLIPS } from '../../anim/clips';
 import {
   DENTS_T,
   GRIPS,
@@ -13,10 +12,14 @@ import {
   dents_sourire,
   type Grip,
 } from '../../anim/clips/dents';
+import * as R from '../../anim/clips/cuisine';
 import type { ClipDef } from '../../anim/types';
+import { inflate } from '../../characters/geom';
+import { OUTLINE_COLOR } from '../../characters/palette';
 import { MeshBuilder } from '../MeshBuilder';
-import { basic, roomToon, vertexToon } from '../materials';
-import { idle, idleFor, onPosture, type ProgramItem, type Stage, type StageRuntime, type StageTable } from './types';
+import { basic, outlineMaterial, roomToon, toon, vertexToon } from '../materials';
+import { assiette, cuillere, fourchette } from '../props/models';
+import { idle, type ProgramItem, type Stage, type StageRuntime, type StageTable } from './types';
 
 /**
  * CUISINE et SALLE DE BAIN : dents, petit-déjeuner, déjeuner, goûter, dîner.
@@ -117,7 +120,27 @@ class Carry {
   private readonly q0 = new THREE.Quaternion();
   private readonly p1 = new THREE.Vector3();
   private readonly q1 = new THREE.Quaternion();
-  constructor(readonly name: string) {}
+  /** `place` : où le poser pendant l'activité, à la place de sa position rangée (même parent) ; `taille` : échelle pendant l'activité. */
+  constructor(
+    readonly name: string,
+    public place: Grip | null = null,
+    private readonly taille: readonly [number, number, number] | null = null,
+  ) {}
+
+  private goHand(rt: StageRuntime, where: 'handL' | 'handR', grip: Grip | null): void {
+    rt.props.attach(this.name, rt.rig.sockets[where], grip ?? undefined);
+    if (this.taille) rt.props.get(this.name)?.scale.fromArray(this.taille);
+  }
+
+  private goHome(rt: StageRuntime): void {
+    rt.props.returnHome(this.name);
+    const o = rt.props.get(this.name);
+    if (!o) return;
+    if (this.taille) o.scale.fromArray(this.taille);
+    if (!this.place) return;
+    o.position.fromArray(this.place.pos);
+    o.rotation.set(this.place.rot[0], this.place.rot[1], this.place.rot[2]);
+  }
 
   /**
    * Va vers une patte (prise `grip`) ou retourne à sa place ; la transition commence à l'instant `t0` du clip
@@ -128,8 +151,8 @@ class Carry {
     if (!o) return;
     o.updateWorldMatrix(true, false);
     mWorld.copy(o.matrixWorld);
-    if (where === 'home') rt.props.returnHome(this.name);
-    else rt.props.attach(this.name, rt.rig.sockets[where], grip ?? undefined);
+    if (where === 'home') this.goHome(rt);
+    else this.goHand(rt, where, grip);
     this.p1.copy(o.position);
     this.q1.copy(o.quaternion);
     const parent = o.parent;
@@ -153,8 +176,8 @@ class Carry {
 
   /** Place directement (début d'activité, état attendu au début d'un clip). */
   snap(rt: StageRuntime, where: Where, grip: Grip | null, keep = false): void {
-    if (where === 'home') rt.props.returnHome(this.name);
-    else rt.props.attach(this.name, rt.rig.sockets[where], grip ?? undefined);
+    if (where === 'home') this.goHome(rt);
+    else this.goHand(rt, where, grip);
     const o = rt.props.get(this.name);
     if (o && where === 'home' && keep) o.visible = true;
     this.where = where;
@@ -587,38 +610,741 @@ const dents: Stage = {
 
 // ───────────────────────────── REPAS ─────────────────────────────
 
-/** Repas : cuillère, bol ; la vapeur monte du bol. */
-const meal = (table: string[], steam: string | null): Stage => ({
-  program: [{ clip: CLIPS.eatSpoon, secs: 24 }, idle('sit', 5)],
-  table,
-  fx: steam ? [{ kind: 'vapeur', every: 1.6, at: { prop: steam }, count: 2, scale: 0.7 }] : [],
-});
+const RT = R.REPAS_T;
+const GR = R.GRIPS_REPAS;
+const PL = R.PLACES;
+
+/** À partir d'ici le repas est fini : vaisselle presque vide, il est repu (le créneau continue un peu). */
+const FIN = 0.8;
+/** Ce qu'il reste dans le bol, l'assiette, le verre (1 → presque rien à FIN). */
+const reste = (progress: number): number => Math.max(0.05, 1 - 0.95 * clamp01(progress / FIN));
 
 /**
- * Le dimanche, Papa et Maman déjeunent avec lui, assis sur leurs chaises de part et d'autre de la table
- * (chaises de la cuisine : (−1,2 ; −0,45) et (0,8 ; −0,45), assise 0,48, tournées vers la table).
+ * Vaisselle à niveau variable : les modèles de la maison sont d'un seul tenant (contenu fusionné). Pendant
+ * le repas, on masque le modèle (calque) et on accroche au même objet une copie creuse dont le contenu descend.
  */
-const SEAT_PARENT = 0.48;
-const PARENT_SIT: ProgramItem[] = [
-  { clip: idleFor('sit'), secs: 9 },
-  { clip: onPosture(CLIPS.laugh, 'sit') },
-  { clip: idleFor('sit'), secs: 6 },
-  { clip: onPosture(CLIPS.look_around, 'sit') },
-];
-const dejeunerSemaine = meal(['bol', 'verre_lait'], 'bol');
-const dejeunerFamille: Stage = {
-  ...dejeunerSemaine,
-  extras: [
-    { who: 'maman', pos: [-1.2, SEAT_PARENT, -0.45], rotY: 1.2, outfit: 'dimanche', program: PARENT_SIT },
-    { who: 'papa', pos: [0.8, SEAT_PARENT, -0.45], rotY: -1.2, outfit: 'dimanche', program: PARENT_SIT.slice(2).concat(PARENT_SIT.slice(0, 2)) },
-  ],
+interface Vaisselle {
+  corps: THREE.Object3D;
+  /** Surface du contenu, ou lait du verre (mis à l'échelle). */
+  contenu: THREE.Object3D;
+  /** Petits morceaux qui flottent (croûtons). */
+  morceaux: THREE.Object3D | null;
+  y0: number;
+  y1: number;
+  r0: number;
+  r1: number;
+}
+type VaisselleId = 'bol' | 'soupe' | 'compote' | 'verre_lait';
+
+function creuse(nom: string, profil: [number, number][], couleur: string, fond: string, bord: [number, number, number, string], niveau: [number, number, number, number], extra?: (mb: MeshBuilder) => void): Vaisselle {
+  const mb = new MeshBuilder();
+  mb.lathe(profil, couleur, {}, 22);
+  mb.torus(bord[0], bord[1], bord[3], { pos: [0, bord[2], 0], rot: [Math.PI / 2, 0, 0] }, Math.PI * 2, 5, 24);
+  extra?.(mb);
+  const corps = new THREE.Group();
+  corps.name = `${nom}_repas`;
+  corps.add(mb.mesh(vertexToon('objets'), `${nom}_creux`));
+  const contenu = new MeshBuilder().cylinder(1, 1, 0.008, fond, {}, 22).mesh(vertexToon('objets'), `${nom}_contenu`);
+  corps.add(contenu);
+  return { corps, contenu, morceaux: null, y0: niveau[0], y1: niveau[1], r0: niveau[2], r1: niveau[3] };
+}
+
+function faireVaisselle(id: VaisselleId): Vaisselle {
+  switch (id) {
+    case 'bol':
+      return creuse(
+        'bol',
+        [[0, 0], [0.07, 0], [0.08, 0.01], [0.12, 0.06], [0.135, 0.12], [0.125, 0.125], [0.112, 0.07], [0.07, 0.025], [0, 0.02]],
+        '#5FB3A9',
+        '#7A4A2E',
+        [0.13, 0.008, 0.122, '#FFFFFF'],
+        [0.028, 0.104, 0.06, 0.12],
+        (mb) => {
+          for (let i = 0; i < 5; i++) {
+            const a = (i / 5) * Math.PI * 2 + 0.3;
+            mb.sphere(0.014, '#FFFFFF', { pos: [Math.cos(a) * 0.118, 0.07, Math.sin(a) * 0.118], scale: [0.5, 1, 1] }, 6, 4);
+          }
+        },
+      );
+    case 'soupe': {
+      const v = creuse(
+        'soupe',
+        [[0, 0], [0.07, 0], [0.08, 0.01], [0.13, 0.06], [0.145, 0.11], [0.135, 0.115], [0.12, 0.065], [0.075, 0.025], [0, 0.02]],
+        '#FFFFFF',
+        '#F2953F',
+        [0.14, 0.008, 0.11, '#E86A5A'],
+        [0.028, 0.096, 0.06, 0.128],
+      );
+      const mb = new MeshBuilder();
+      for (const [x, z] of [[0.03, 0.02], [-0.04, 0.03], [0.01, -0.05], [-0.05, -0.02]] as const) {
+        mb.box(0.025, 0.018, 0.025, '#E3A857', { pos: [x, 0.008, z], rot: [0, x * 20, 0] });
+      }
+      v.morceaux = mb.mesh(vertexToon('objets'), 'croutons');
+      v.corps.add(v.morceaux);
+      return v;
+    }
+    case 'compote':
+      return creuse(
+        'compote',
+        [[0, 0], [0.056, 0], [0.074, 0.105], [0.066, 0.108], [0.05, 0.015], [0, 0.012]],
+        '#FFFFFF',
+        '#F2CB63',
+        [0.071, 0.006, 0.107, '#FFFFFF'],
+        [0.03, 0.098, 0.035, 0.064],
+        (mb) => {
+          mb.cylinder(0.0715, 0.0645, 0.045, '#9ED07F', { pos: [0, 0.058, 0] }, 20);
+          mb.sphere(0.022, '#E86A5A', { pos: [0, 0.058, 0.067], scale: [1, 1, 0.3] }, 8, 6);
+        },
+      );
+    case 'verre_lait': {
+      const corps = new THREE.Group();
+      corps.name = 'verre_repas';
+      const contenu = new MeshBuilder().cylinder(0.053, 0.045, 0.135, '#FFFFFF', { pos: [0, 0.0675, 0] }, 16).mesh(vertexToon('objets'), 'lait');
+      contenu.position.y = 0.01;
+      corps.add(contenu);
+      const verre = new MeshBuilder()
+        .cylinder(0.06, 0.05, 0.16, '#CFE8F2', { pos: [0, 0.08, 0] }, 16)
+        .mesh(vertexToon('verre_repas', { transparent: true, opacity: 0.38, depthWrite: false }), 'verre');
+      verre.renderOrder = 2;
+      corps.add(verre);
+      // Bords bleutés : le verre se détache du pull rayé.
+      const bords = new MeshBuilder()
+        .torus(0.058, 0.006, '#7FB6D2', { pos: [0, 0.158, 0], rot: [Math.PI / 2, 0, 0] }, Math.PI * 2, 5, 20)
+        .torus(0.049, 0.006, '#7FB6D2', { pos: [0, 0.006, 0], rot: [Math.PI / 2, 0, 0] }, Math.PI * 2, 5, 20);
+      corps.add(bords.mesh(vertexToon('objets'), 'verre_bords'));
+      return { corps, contenu, morceaux: null, y0: 0, y1: 0, r0: 0, r1: 0 };
+    }
+  }
+}
+
+const vaisselles = new Map<VaisselleId, Vaisselle>();
+function vaisselle(id: VaisselleId): Vaisselle {
+  let v = vaisselles.get(id);
+  if (!v) {
+    v = faireVaisselle(id);
+    vaisselles.set(id, v);
+  }
+  return v;
+}
+
+function niveau(v: Vaisselle, L: number): void {
+  if (v.r1 === 0) {
+    // verre : la hauteur de lait
+    v.contenu.scale.y = Math.max(0.04, L);
+    return;
+  }
+  // Racine : on voit encore le contenu à mi-repas (vu d'un peu haut, le bord du bol cache le fond).
+  const k = Math.sqrt(L);
+  const y = v.y0 + (v.y1 - v.y0) * k;
+  const r = v.r0 + (v.r1 - v.r0) * k;
+  v.contenu.position.y = y;
+  v.contenu.scale.set(r, 1, r);
+  if (v.morceaux) {
+    v.morceaux.position.y = y;
+    v.morceaux.visible = L > 0.3;
+    v.morceaux.scale.setScalar(0.6 + 0.4 * L);
+  }
+}
+
+/** Remplace l'objet de la maison par sa copie à niveau variable (ou le remet). */
+function montreCreux(rt: StageRuntime, id: VaisselleId, on: boolean): void {
+  const o = rt.props.get(id);
+  if (!o) return;
+  if (on) {
+    o.layers.disableAll();
+    o.add(vaisselle(id).corps);
+  } else {
+    o.layers.set(0);
+    vaisselles.get(id)?.corps.removeFromParent();
+  }
+}
+
+let moustacheMesh: THREE.Mesh | null = null;
+
+/** Moustache de chocolat au-dessus de la bouche (repère de la prise « bouche ») : deux grosses virgules. */
+function moustache(): THREE.Mesh {
+  if (moustacheMesh) return moustacheMesh;
+  const mb = new MeshBuilder();
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 6; i++) {
+      const k = i / 5;
+      const x = s * (0.012 + 0.098 * k);
+      const y = 0.036 - 0.008 * Math.sin(k * Math.PI) + 0.008 * k * k * k;
+      mb.sphere(0.023 - 0.01 * k, '#6E3F25', { pos: [x, y, 0.016 - Math.abs(x) * 0.32], scale: [1.2, 0.85, 0.7] }, 8, 6);
+    }
+  }
+  moustacheMesh = mb.mesh(vertexToon('objets'), 'moustache_chocolat');
+  moustacheMesh.visible = false;
+  return moustacheMesh;
+}
+
+let boucheeMesh: THREE.Mesh | null = null;
+
+/** Ce qu'il y a sur la cuillère ou la fourchette, du plat à la bouche (couleur du plat). */
+function bouchee(): THREE.Mesh {
+  if (boucheeMesh) return boucheeMesh;
+  const mb = new MeshBuilder();
+  mb.sphere(0.036, '#FFFFFF', { pos: [0, 0, 0], scale: [1, 1.15, 0.7] }, 8, 6);
+  mb.sphere(0.02, '#FFFFFF', { pos: [0.014, 0.018, 0.012] }, 6, 5);
+  boucheeMesh = mb.mesh(toon('#F2A65A'), 'bouchee');
+  boucheeMesh.visible = false;
+  return boucheeMesh;
+}
+
+type CouvertId = 'cuillere' | 'fourchette';
+type MainId = 'tartine' | 'pain_chocolat';
+type Parent = 'maman' | 'papa';
+const PARENTS_ID: readonly Parent[] = ['maman', 'papa'];
+
+/** Ce qu'il y a sur la table pour un repas. */
+interface Repas {
+  plat: 'bol' | 'soupe' | 'assiette' | 'compote';
+  /** Le chaud : vapeur au-dessus du plat (tant qu'il est plein). */
+  fumant?: boolean;
+  /** Couleur de la bouchée sur le couvert. */
+  bouchee?: string;
+  couvert?: CouvertId;
+  /** Nourriture tenue à la main, à sa gauche. */
+  main?: MainId;
+  /** Verre à gauche (G) ou à droite (D). */
+  verre?: 'G' | 'D';
+  famille?: boolean;
+  /** Nappe vichy du dimanche. */
+  nappe?: boolean;
+}
+
+const couverts: Readonly<Record<CouvertId, Carry>> = {
+  cuillere: new Carry('cuillere', PL.couvert, R.COUVERT_TAILLE),
+  fourchette: new Carry('fourchette', PL.couvert, R.COUVERT_TAILLE),
 };
+
+const contours: Partial<Record<CouvertId, THREE.Mesh>> = {};
+
+/** Contour sombre du couvert (comme celui des personnages), accroché à l'objet pendant le repas : lisible de loin. */
+function contour(id: CouvertId): THREE.Mesh {
+  let c = contours[id];
+  if (!c) {
+    const modele = (id === 'cuillere' ? cuillere() : fourchette()) as THREE.Mesh;
+    c = new THREE.Mesh(inflate(modele.geometry, 0.006), outlineMaterial(OUTLINE_COLOR));
+    c.name = 'contour_repas';
+    contours[id] = c;
+  }
+  return c;
+}
+const mains: Readonly<Record<MainId, Carry>> = {
+  tartine: new Carry('tartine', PL.main),
+  pain_chocolat: new Carry('pain_chocolat', PL.main),
+};
+const verre = new Carry('verre_lait', PL.verreG);
+/** Nombre de morceaux de la tartine et du pain au chocolat (m0… ; on croque du côté du dernier). */
+const MORCEAUX: Readonly<Record<MainId, number>> = { tartine: 4, pain_chocolat: 3 };
+const MORCEAU = ['m0', 'm1', 'm2', 'm3'] as const;
+
+/** État du repas en cours (un seul à la fois). */
+const table = {
+  cfg: { plat: 'bol' } as Repas,
+  /** Morceaux déjà croqués de la tartine (ou du pain) en cours. */
+  croques: 0,
+  /** Première image du repas : la progression du créneau n'est connue qu'à partir de là. */
+  neuf: true,
+  /** La nouvelle tartine surgit sur la table au début de ce clip. */
+  surgit: null as ClipDef | null,
+  /** Bol tenu à deux pattes : 0 = sur la table, 1 = entre les pattes. */
+  bolW: 0,
+  bolTilt: 0,
+  vapeur: 0,
+  fins: 0,
+  lampe: null as THREE.Object3D | null,
+  lampeY: 0,
+};
+
+/** Bouchées déjà prises au début d'un cycle : la tartine entière au début du repas, une croûte à la fin. */
+function croquesAuDebut(main: MainId, p: number): number {
+  const n = MORCEAUX[main];
+  if (p >= FIN) return n - 1;
+  return n === 4 ? (p < 0.4 ? 0 : p < 0.65 ? 1 : 2) : p < 0.55 ? 0 : 1;
+}
+
+function ecritMorceaux(rt: StageRuntime): void {
+  const main = table.cfg.main;
+  if (!main) return;
+  const o = rt.props.get(main);
+  if (!o) return;
+  const n = MORCEAUX[main];
+  for (let i = 0; i < o.children.length; i++) {
+    const c = o.children[i] as THREE.Object3D;
+    for (let k = 0; k < n; k++) if (c.name === MORCEAU[k]) c.visible = k < n - table.croques;
+  }
+}
+
+const CROQUES: Readonly<Record<MainId, readonly ClipDef[]>> = {
+  tartine: [R.repas_croque, R.repas_croque2, R.repas_croque3],
+  pain_chocolat: [R.gouter_croque, R.gouter_croque2],
+};
+const TOUS_CROQUES: readonly ClipDef[] = [...CROQUES.tartine, ...CROQUES.pain_chocolat];
+/** Clips où il tient le couvert / où le couvert est posé sur la table. */
+const COUVERT_TENU = new Set<ClipDef>([
+  R.repas_mange,
+  R.repas_pique,
+  R.repas_avion,
+  R.repas_boit,
+  R.repas_miam,
+  R.repas_dodeline,
+  R.diner_souffle,
+  R.repas_ecoute_papa,
+  R.repas_ecoute_maman,
+  R.repas_rit,
+  R.repas_raconte,
+]);
+const COUVERT_POSE = new Set<ClipDef>([R.repas_repu, R.gouter_joie, R.gouter_compote, R.pdj_miam, R.pdj_dodeline, ...TOUS_CROQUES]);
+/** Clips où il mange : une fois le repas fini, il se repose, repu, à la place. */
+const MANGE = new Set<ClipDef>([R.repas_mange, R.repas_pique, R.repas_avion, R.repas_boit, R.pdj_moustache, R.pdj_gorgee, R.pdj_lait, R.gouter_compote, R.diner_souffle, ...TOUS_CROQUES]);
+
+/** Le clip à jouer à la place de celui du programme (bouchée suivante de la tartine, fin du repas), ou null. */
+function remplace(rt: StageRuntime, clip: ClipDef): ClipDef | null {
+  const cfg = table.cfg;
+  const libre = !cfg.couvert || cfg.plat === 'compote';
+  if (rt.progress >= FIN && MANGE.has(clip)) {
+    table.fins++;
+    return table.fins % 2 ? R.repas_repu : libre ? R.pdj_dodeline : R.repas_dodeline;
+  }
+  if (cfg.main && TOUS_CROQUES.includes(clip)) {
+    const bon = CROQUES[cfg.main][table.croques] ?? R.pdj_miam;
+    return bon === clip ? null : bon;
+  }
+  return null;
+}
+
+/** Ce que font Papa et Maman pendant chaque clip du lapin (sinon, ils mangent). */
+type Role = 'mange' | 'raconte' | 'ecoute' | 'rit';
+const FAMILLE = new Map<ClipDef, Readonly<Record<Parent, Role>>>([
+  [R.repas_ecoute_papa, { maman: 'ecoute', papa: 'raconte' }],
+  [R.repas_ecoute_maman, { maman: 'raconte', papa: 'ecoute' }],
+  [R.repas_raconte, { maman: 'ecoute', papa: 'ecoute' }],
+  [R.repas_rit, { maman: 'rit', papa: 'rit' }],
+]);
+
+/** Décalage (s) de Papa sur Maman quand ils mangent. */
+const PAPA_DECALE = 3.6;
+
+function famille(rt: StageRuntime, clip: ClipDef | null): void {
+  const roles = clip ? FAMILLE.get(clip) : undefined;
+  for (let i = 0; i < PARENTS_ID.length; i++) {
+    const who = PARENTS_ID[i] as Parent;
+    const e = rt.extra(who);
+    if (!e) continue;
+    const role: Role = roles ? roles[who] : rt.progress >= FIN ? 'ecoute' : 'mange';
+    const c = R.PARENTS[who][role];
+    // Papa mange à contretemps de Maman.
+    if (e.animator.currentClip !== c || !c.loop) e.animator.play(c, { fade: 0.4, time: role === 'mange' && who === 'papa' ? PAPA_DECALE : 0 });
+  }
+}
+
+/** Assiettes ou bols de soupe des parents, et leurs couverts (fabriqués une fois, accrochés pendant le repas). */
+interface CouvertParent {
+  soupe: Vaisselle;
+  assiette: THREE.Object3D;
+  repas: THREE.Object3D | null;
+  cuillere: THREE.Object3D;
+  fourchette: THREE.Object3D;
+}
+let couvertsParents: Record<Parent, CouvertParent> | null = null;
+function couvertParent(who: Parent): CouvertParent {
+  if (!couvertsParents) {
+    const faire = (): CouvertParent => {
+      const a = assiette();
+      const c = { soupe: faireVaisselle('soupe'), assiette: a, repas: a.getObjectByName('repas') ?? null, cuillere: cuillere(), fourchette: fourchette() };
+      for (const o of [c.cuillere, c.fourchette]) o.rotation.set(GR.couvert.rot[0], GR.couvert.rot[1], GR.couvert.rot[2]);
+      return c;
+    };
+    couvertsParents = { maman: faire(), papa: faire() };
+  }
+  return couvertsParents[who];
+}
+/** Place de leur vaisselle (repère `place_table`), devant eux (Papa : à côté du petit vase). */
+const VAISSELLE_PARENT: Readonly<Record<Parent, readonly [number, number, number]>> = {
+  maman: [-0.58, 0, 0.55],
+  papa: [0.53, 0, 0.4],
+};
+
+function dresseParents(rt: StageRuntime, on: boolean): void {
+  if (!on && !couvertsParents) return;
+  const place = rt.parts.place_table;
+  for (const who of PARENTS_ID) {
+    const c = couvertParent(who);
+    c.soupe.corps.removeFromParent();
+    c.assiette.removeFromParent();
+    c.cuillere.removeFromParent();
+    c.fourchette.removeFromParent();
+    if (!on || !place) continue;
+    const plat = table.cfg.plat === 'assiette' ? c.assiette : c.soupe.corps;
+    plat.position.fromArray(VAISSELLE_PARENT[who]);
+    place.add(plat);
+    rt.extra(who)?.rig.sockets.handR.add(table.cfg.couvert === 'fourchette' ? c.fourchette : c.cuillere);
+  }
+}
+
+// ── Repères : prises, morsures, souffles ──
+
+const VAPEUR_OPTS = { count: 2, scale: 0.3 } as const;
+const SOUFFLE_OPTS = { count: 1, scale: 0.5 } as const;
+
+function auDessusDuPlat(rt: StageRuntime, dy: number): boolean {
+  const o = rt.props.get(table.cfg.plat);
+  if (!o) return false;
+  o.getWorldPosition(tmp);
+  tmp.y += dy;
+  return true;
+}
+const souffle = (rt: StageRuntime): void => {
+  if (!auDessusDuPlat(rt, 0.1)) return;
+  tmp.z += 0.2;
+  rt.fx.emit('vapeur', tmp, SOUFFLE_OPTS);
+};
+
+const REPAS_CUES: Cue[] = [
+  ...(['tartine', 'pain_chocolat'] as const).flatMap((m) =>
+    CROQUES[m].flatMap((clip): Cue[] => [
+      { clip, at: RT.prendMain, run: (rt) => mains[m].to(rt, 'handL', m === 'tartine' ? GR.tartine : GR.painChocolat, 0.35, RT.prendMain) },
+      {
+        clip,
+        at: RT.croque,
+        run: (rt) => {
+          table.croques = Math.min(MORCEAUX[m] - 1, table.croques + 1);
+          ecritMorceaux(rt);
+        },
+      },
+      { clip, at: RT.poseMain, run: (rt) => mains[m].where !== 'home' && mains[m].to(rt, 'home', null, 0.3, RT.poseMain, true) },
+    ]),
+  ),
+  { clip: R.repas_boit, at: RT.verrePrend, run: (rt) => verre.to(rt, 'handL', GR.verreG, 0.3, RT.verrePrend) },
+  { clip: R.repas_boit, at: RT.verrePose, run: (rt) => verre.where !== 'home' && verre.to(rt, 'home', null, 0.3, RT.verrePose, true) },
+  { clip: R.pdj_lait, at: RT.verrePrend, run: (rt) => verre.to(rt, 'handR', GR.verreD, 0.3, RT.verrePrend) },
+  { clip: R.pdj_lait, at: RT.verrePose, run: (rt) => verre.where !== 'home' && verre.to(rt, 'home', null, 0.3, RT.verrePose, true) },
+  { clip: R.gouter_compote, at: RT.cuillerePrend, run: (rt) => couverts.cuillere.to(rt, 'handR', GR.couvert, 0.35, RT.cuillerePrend) },
+  { clip: R.gouter_compote, at: RT.cuillerePose, run: (rt) => couverts.cuillere.where !== 'home' && couverts.cuillere.to(rt, 'home', null, 0.3, RT.cuillerePose, true) },
+  ...RT.souffles.map((at): Cue => ({ clip: R.diner_souffle, at, run: souffle })),
+  ...RT.soufflesBol.map((at): Cue => ({ clip: R.pdj_moustache, at, run: souffle })),
+];
+const repasCues = new CueTrack(REPAS_CUES);
+
+// ── Le bol à deux pattes ──
+
+const pawL = new THREE.Vector3();
+const pawR = new THREE.Vector3();
+const bolP = new THREE.Vector3();
+/** Centre de la patte (repère de la prise) ; milieu des pattes dans le repère du bol (moitié arrière du bol). */
+const PATTE_Z = -0.0385;
+const BOL_TENU_Y = 0.05;
+const BOL_TENU_Z = -0.075;
+/** Distance minimale au lapin quand il porte le bol (z, repère `place_table`). */
+const BOL_Z_MIN = -0.045;
+
+/** Bol entre les deux pattes : il suit leur milieu et penche vers la bouche pendant qu'il boit. */
+function porteBol(rt: StageRuntime): void {
+  const o = rt.props.get('bol');
+  if (!o || !o.parent) return;
+  const tm = clipTime(rt, R.pdj_moustache);
+  const tg = clipTime(rt, R.pdj_gorgee);
+  if (tm >= 0 || tg >= 0) {
+    const t = tm >= 0 ? tm : tg;
+    const prend = tm >= 0 ? RT.bolPrend : RT.gorgeePrend;
+    const from = tm >= 0 ? RT.bolBoitFrom : RT.gorgeeBoitFrom;
+    const to = tm >= 0 ? RT.bolBoitTo : RT.gorgeeBoitTo;
+    const pose = tm >= 0 ? RT.bolPose : RT.gorgeePose;
+    table.bolW = smooth((t - prend) / 0.3) * (1 - smooth((t - pose) / 0.3));
+    const boit = smooth((t - from) / 0.45) * (1 - smooth((t - to + 0.3) / 0.45));
+    table.bolTilt = -boit * (0.3 + 0.2 * smooth((t - from - 0.6) / 1.2));
+  } else {
+    // Interrompu (il rit, il part…) : le bol revient doucement sur la table.
+    table.bolW = Math.max(0, table.bolW - rt.dt * 3.5);
+    table.bolTilt *= table.bolW;
+  }
+  const w = table.bolW;
+  o.position.fromArray(PL.bol.pos);
+  o.rotation.set(table.bolTilt, 0, 0);
+  if (w <= 0) return;
+  rt.rig.sockets.handL.localToWorld(pawL.set(0, 0, PATTE_Z));
+  rt.rig.sockets.handR.localToWorld(pawR.set(0, 0, PATTE_Z));
+  bolP.addVectors(pawL, pawR).multiplyScalar(0.5);
+  const c = Math.cos(table.bolTilt);
+  const s = Math.sin(table.bolTilt);
+  bolP.y -= BOL_TENU_Y * c - BOL_TENU_Z * s;
+  bolP.z -= BOL_TENU_Y * s + BOL_TENU_Z * c;
+  o.parent.worldToLocal(bolP);
+  // Jamais plus près du ventre : penché en avant, il passerait à travers le bol.
+  bolP.z = Math.max(bolP.z, BOL_Z_MIN);
+  o.position.lerp(bolP, w);
+}
+
+/** Une bouchée est sur le couvert entre le plat et la bouche. */
+function boucheeVisible(rt: StageRuntime): boolean {
+  const c = rt.animator.currentClip;
+  const t = rt.animator.clipTime;
+  if (c === R.diner_souffle) return t > 2.95 && t < 3.6;
+  if (c === R.repas_avion) return t > RT.avion[0] && t < RT.avion[1];
+  const t0 = c === R.repas_mange || c === R.repas_pique ? 0 : c === R.gouter_compote ? RT.compoteMange : -1;
+  if (t0 < 0) return false;
+  for (let i = 0; i < RT.bouchees.length; i++) {
+    const b = RT.bouchees[i] as readonly [number, number];
+    if (t > t0 + b[0] && t < t0 + b[1]) return true;
+  }
+  return false;
+}
+
+const LAMPE_MONTE = 0.24;
+
+/** Un repas : la table mise, le programme, et tout ce qui se vide, se prend et se repose. */
+function repas(cfg: Repas, program: ProgramItem[]): Stage {
+  const couvert = cfg.couvert ? couverts[cfg.couvert] : null;
+  const main = cfg.main ? mains[cfg.main] : null;
+  /** Le couvert est tenu d'un bout à l'autre du repas (au goûter, il reste sur la table entre deux). */
+  const tenu = cfg.plat !== 'compote';
+  /** Clip qui ouvre le cycle : une nouvelle tartine surgit alors sur la table. */
+  const premier = program[0]?.clip ?? null;
+  return {
+    program: devFrom(program),
+    extras: cfg.famille
+      ? [
+          { who: 'maman', pos: [-1.2, SEAT_PARENT, -0.45], rotY: 1.2, outfit: cfg.nappe ? 'dimanche' : 'jour', program: [{ clip: R.PARENTS.maman.mange, secs: 1e6 }] },
+          { who: 'papa', pos: [0.8, SEAT_PARENT, -0.45], rotY: -1.2, outfit: cfg.nappe ? 'dimanche' : 'jour', program: [{ clip: R.PARENTS.papa.mange, secs: 1e6 }] },
+        ]
+      : [],
+    enter(rt) {
+      table.cfg = cfg;
+      table.bolW = 0;
+      table.bolTilt = 0;
+      table.vapeur = 0.4;
+      table.fins = 0;
+      table.surgit = null;
+      table.neuf = true;
+      repasCues.reset();
+      // Le plat, rapproché du bord de la table.
+      rt.props.returnHome(cfg.plat);
+      const plat = rt.props.get(cfg.plat);
+      if (plat) {
+        plat.visible = true;
+        plat.position.fromArray(PL[cfg.plat === 'soupe' ? 'bol' : cfg.plat].pos);
+      }
+      if (cfg.plat !== 'assiette') montreCreux(rt, cfg.plat, true);
+      if (couvert) {
+        couvert.snap(rt, tenu ? 'handR' : 'home', tenu ? GR.couvert : null, true);
+        const b = bouchee();
+        if (cfg.bouchee) b.material = toon(cfg.bouchee);
+        b.position.set(0, cfg.couvert === 'fourchette' ? 0.2 : 0.172, cfg.couvert === 'fourchette' ? 0.008 : 0.022);
+        hang(b, rt.props.get(couvert.name));
+        rt.props.get(couvert.name)?.add(contour(cfg.couvert as CouvertId));
+      }
+      if (cfg.verre) {
+        verre.place = cfg.verre === 'G' ? PL.verreG : PL.verreD;
+        verre.snap(rt, 'home', null, true);
+        montreCreux(rt, 'verre_lait', true);
+      }
+      if (main && cfg.main) {
+        main.snap(rt, 'home', null, true);
+        table.croques = 0;
+        ecritMorceaux(rt);
+      }
+      if (cfg.plat === 'bol') hang(moustache(), rt.rig.sockets.mouth);
+      if (cfg.famille) {
+        dresseParents(rt, true);
+        // Dès le début, Papa mange à contretemps de Maman.
+        rt.extra('papa')?.animator.play(R.PARENTS.papa.mange, { fade: 0, time: PAPA_DECALE });
+      }
+      const nappe = rt.parts.nappe_dimanche;
+      if (cfg.nappe && nappe) nappe.visible = true;
+      // La suspension passe devant les oreilles : elle remonte un peu pendant le repas.
+      table.lampe = rt.parts.suspension ?? null;
+      if (table.lampe) table.lampeY = table.lampe.position.y;
+    },
+    update(rt) {
+      const a = rt.animator;
+      repasCues.update(rt);
+      if (table.neuf) {
+        // Rechargement au milieu du créneau : la tartine est déjà entamée.
+        table.neuf = false;
+        if (cfg.main) table.croques = croquesAuDebut(cfg.main, rt.progress);
+        ecritMorceaux(rt);
+      }
+      if (repasCues.started && a.currentClip) {
+        const autre = remplace(rt, a.currentClip);
+        if (autre) a.play(autre, { fade: 0.35 });
+        const c = a.currentClip;
+        // Chaque chose à sa place au début du clip (même si le précédent a été interrompu).
+        if (couvert) {
+          if (COUVERT_TENU.has(c) && tenu && couvert.where !== 'handR') couvert.to(rt, 'handR', GR.couvert, 0.3, 0);
+          else if (COUVERT_POSE.has(c) && couvert.where !== 'home') couvert.to(rt, 'home', null, 0.3, 0, true);
+        }
+        if (cfg.verre && verre.where !== 'home') verre.to(rt, 'home', null, 0.3, 0, true);
+        if (main && cfg.main) {
+          if (main.where !== 'home') main.to(rt, 'home', null, 0.3, 0, true);
+          const n = croquesAuDebut(cfg.main, rt.progress);
+          if (c === premier && table.croques > n) {
+            table.croques = n;
+            table.surgit = c;
+          } else if (rt.progress >= FIN) {
+            table.croques = n;
+          }
+          ecritMorceaux(rt);
+        }
+        if (cfg.famille) famille(rt, c);
+      }
+      couvert?.update(rt);
+      if (cfg.verre) verre.update(rt);
+      main?.update(rt);
+      if (cfg.plat === 'bol') porteBol(rt);
+
+      // Une nouvelle tartine surgit (petit rebond).
+      if (main && table.surgit) {
+        const t = clipTime(rt, table.surgit);
+        rt.props.get(main.name)?.scale.setScalar(t < 0 ? 1 : Math.max(0.02, outBack(t / 0.4)));
+        if (t < 0 || t > 0.4) table.surgit = null;
+      }
+
+      // Le contenu baisse au fil du créneau.
+      const L = reste(rt.progress);
+      if (cfg.plat === 'assiette') {
+        const o = rt.props.get('assiette')?.children[1];
+        o?.scale.setScalar(0.25 + 0.75 * L);
+      } else niveau(vaisselle(cfg.plat), L);
+      if (cfg.verre) niveau(vaisselle('verre_lait'), L);
+      if (cfg.famille && couvertsParents) {
+        for (let i = 0; i < PARENTS_ID.length; i++) {
+          const c = couvertsParents[PARENTS_ID[i] as Parent];
+          niveau(c.soupe, L);
+          c.repas?.scale.setScalar(0.25 + 0.75 * L);
+        }
+      }
+      if (couvert) bouchee().visible = boucheeVisible(rt);
+
+      // Moustache de chocolat : cachée derrière le bol quand elle apparaît, essuyée du dos de la patte.
+      if (cfg.plat === 'bol') {
+        const tm = clipTime(rt, R.pdj_moustache);
+        const tg = clipTime(rt, R.pdj_gorgee);
+        const k =
+          tm >= 0
+            ? tm < RT.moustache
+              ? 0
+              : 1 - smooth((tm - RT.essuieFrom - 0.1) / (RT.essuieTo - RT.essuieFrom))
+            : tg >= 3.2
+              ? 0.72 * (1 - smooth((tg - RT.lecheFrom) / (RT.lecheTo - RT.lecheFrom)))
+              : 0;
+        setScale(moustache(), k);
+      }
+
+      // Vapeur au-dessus du plat chaud : de moins en moins.
+      if (cfg.fumant && L > 0.35) {
+        table.vapeur -= rt.dt;
+        if (table.vapeur <= 0) {
+          table.vapeur = 0.9 + 1.4 * (1 - L);
+          if (table.bolW < 0.05 && auDessusDuPlat(rt, 0.12)) {
+            tmp.x += 0.07 * Math.sin(rt.t * 5);
+            tmp.z += 0.1;
+            rt.fx.emit('vapeur', tmp, VAPEUR_OPTS);
+          }
+        }
+      }
+
+      if (table.lampe) table.lampe.position.y = table.lampeY + LAMPE_MONTE * smooth(rt.t / 0.8);
+    },
+    exit(rt) {
+      couvert?.reset(rt);
+      main?.reset(rt);
+      if (main) {
+        table.croques = 0;
+        ecritMorceaux(rt);
+      }
+      if (cfg.verre) {
+        verre.reset(rt);
+        montreCreux(rt, 'verre_lait', false);
+      }
+      if (cfg.plat !== 'assiette') montreCreux(rt, cfg.plat, false);
+      else rt.props.get('assiette')?.children[1]?.scale.setScalar(1);
+      rt.props.returnHome(cfg.plat);
+      hang(bouchee(), null);
+      if (cfg.couvert) contours[cfg.couvert]?.removeFromParent();
+      hang(moustache(), null);
+      dresseParents(rt, false);
+      const nappe = rt.parts.nappe_dimanche;
+      if (nappe) nappe.visible = false;
+      if (table.lampe) table.lampe.position.y = table.lampeY;
+      table.lampe = null;
+      table.surgit = null;
+      repasCues.reset();
+    },
+  };
+}
+
+/** Assise des chaises des parents ((−1,2 ; −0,45) et (0,8 ; −0,45), tournées vers la table). */
+const SEAT_PARENT = 0.48;
+
+/** Petit-déjeuner : bol de chocolat à deux pattes, moustache, tartine, lait (environ 70 s par cycle). */
+const petitDej = repas({ plat: 'bol', fumant: true, main: 'tartine', verre: 'D' }, [
+  { clip: R.pdj_moustache },
+  { clip: R.repas_croque },
+  { clip: R.pdj_miam },
+  { clip: R.repas_croque2 },
+  { clip: R.pdj_lait },
+  { clip: R.pdj_dodeline },
+  { clip: R.repas_croque3 },
+  { clip: R.pdj_gorgee },
+  { clip: R.pdj_miam },
+  { clip: R.pdj_lait },
+  { clip: R.pdj_gorgee },
+  { clip: R.pdj_dodeline },
+]);
+
+/** Goûter : « youpi ! », pain au chocolat, compote, ventre content (environ 60 s). */
+const gouter = repas({ plat: 'compote', bouchee: '#F2CB63', couvert: 'cuillere', main: 'pain_chocolat' }, [
+  { clip: R.gouter_joie },
+  { clip: R.gouter_croque },
+  { clip: R.pdj_miam },
+  { clip: R.gouter_croque2 },
+  { clip: R.pdj_dodeline },
+  { clip: R.gouter_compote },
+  { clip: R.pdj_miam },
+  { clip: R.gouter_compote },
+  { clip: R.pdj_dodeline },
+]);
+
+/** Déjeuner de la semaine : à la fourchette, la bouchée fait l'avion, il boit, il se régale (environ 65 s). */
+const dejeunerSemaine = repas({ plat: 'assiette', bouchee: '#F5E2A8', couvert: 'fourchette', verre: 'G' }, [
+  { clip: R.repas_pique },
+  { clip: R.repas_miam },
+  { clip: R.repas_avion },
+  { clip: R.repas_boit },
+  { clip: R.repas_pique },
+  { clip: R.repas_dodeline },
+  { clip: R.repas_avion },
+  { clip: R.repas_miam },
+  { clip: R.repas_boit },
+]);
+
+/** À table en famille : on mange, Papa raconte, on rit, Maman raconte, puis c'est au tour du lapin (environ 75 s). */
+const enFamille = (mange: ClipDef): ProgramItem[] => [
+  { clip: mange },
+  { clip: R.repas_ecoute_papa },
+  { clip: R.repas_rit },
+  { clip: mange },
+  { clip: R.repas_boit },
+  { clip: R.repas_ecoute_maman },
+  { clip: R.repas_miam },
+  { clip: R.repas_raconte },
+  { clip: R.repas_rit },
+  { clip: mange },
+  { clip: R.repas_dodeline },
+];
+const dejeunerDimanche = repas({ plat: 'assiette', bouchee: '#F5E2A8', couvert: 'fourchette', verre: 'G', famille: true, nappe: true }, enFamille(R.repas_pique));
+const diner = repas({ plat: 'soupe', fumant: true, bouchee: '#F2953F', couvert: 'cuillere', verre: 'G', famille: true }, [{ clip: R.diner_souffle }, ...enFamille(R.repas_mange)]);
+
+/** Mises en scène du groupe (tests). */
+export const CUISINE_STAGES = { petitDej, gouter, dejeunerSemaine, dejeunerDimanche, diner } as const;
 
 /** Cuisine et salle de bain : repas, goûter, dents. */
 export const STAGES_CUISINE: StageTable = {
-  petit_dej: meal(['bol', 'tartine', 'verre_lait'], 'bol'),
-  gouter: meal(['pain_chocolat', 'compote'], null),
-  dejeuner: ({ target }) => (target.dow === 0 ? dejeunerFamille : dejeunerSemaine),
-  diner: meal(['soupe', 'verre_lait'], 'soupe'),
+  petit_dej: petitDej,
+  gouter,
+  dejeuner: ({ target }) => (target.dow === 0 ? dejeunerDimanche : dejeunerSemaine),
+  diner,
   dents,
 };
