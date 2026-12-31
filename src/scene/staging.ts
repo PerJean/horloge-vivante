@@ -76,6 +76,22 @@ export function previousOccurrence(planning: Planning, occ: Occurrence): Occurre
   return prev[prev.length - 1] ?? null;
 }
 
+/** Jeux dehors : on change de coin du jardin toutes les 15 minutes (balançoire, potager, bac à sable). */
+const JARDIN_MIN = 15;
+const JARDIN_COINS: readonly { anchor: string; shot: string }[] = [
+  { anchor: 'jar.balancoire', shot: 'JARDIN_BALANCOIRE' },
+  { anchor: 'jar.potager', shot: 'JARDIN_POTAGER' },
+  { anchor: 'jar.bac_sable', shot: 'JARDIN_SABLE' },
+];
+function coinDuJardin(r: Resolved, now: Date): { anchor: string; shot: string } {
+  const bloc = JARDIN_MIN * 60_000;
+  const total = r.end.getTime() - r.current.start.getTime();
+  // Un dernier morceau de moins de 5 minutes ne vaut pas un déplacement : il reste où il est.
+  const blocs = Math.max(1, Math.floor((total + bloc - 5 * 60_000) / bloc));
+  const i = Math.floor((now.getTime() - r.current.start.getTime()) / bloc);
+  return JARDIN_COINS[Math.min(blocs - 1, Math.max(0, i)) % JARDIN_COINS.length]!;
+}
+
 /** Où doit être le lapin, et que doit-il faire, à l'instant `now`. */
 export function targetAt(planning: Planning, r: Resolved, now: Date): Target {
   const def = activity(r.current.activity);
@@ -86,8 +102,9 @@ export function targetAt(planning: Planning, r: Resolved, now: Date): Target {
   // Église : dans les 12 dernières minutes (créneau d'au moins 40 min), il va allumer un lumignon.
   const slotMs = r.end.getTime() - r.current.start.getTime();
   const cierges = def.id === 'eglise' && slotMs >= 40 * 60_000 && r.remainingMs <= 12 * 60_000;
-  const anchor = school?.anchor ?? (cierges ? 'egl.cierges' : def.ancre);
-  const shot = school?.shot ?? (cierges ? 'EGLISE_CIERGES' : def.plan);
+  const coin = def.id === 'jouer_dehors' ? coinDuJardin(r, now) : null;
+  const anchor = school?.anchor ?? coin?.anchor ?? (cierges ? 'egl.cierges' : def.ancre);
+  const shot = school?.shot ?? coin?.shot ?? (cierges ? 'EGLISE_CIERGES' : def.plan);
   const room = school?.room ?? def.piece;
   return {
     key: `${def.id}|${anchor}`,

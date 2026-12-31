@@ -23,6 +23,8 @@ const SHOTS = {
   NUIT: { center: [4.25, 3.98, -1.2], w: 2.7, h: 2.1, yaw: 0, pitch: 11 },
   JARDIN: { center: [10.3, 1.3, 0], w: 8.5, h: 4.6, yaw: -12, pitch: 10 },
   JARDIN_BALANCOIRE: { center: [9.0, 1.2, -1.4], w: 3.0, h: 2.4, yaw: -8, pitch: 6 },
+  JARDIN_POTAGER: { center: [12.2, 0.75, 0.2], w: 3.2, h: 2.1, yaw: -6, pitch: 16 },
+  JARDIN_SABLE: { center: [8.2, 0.65, 1.35], w: 2.8, h: 1.9, yaw: -6, pitch: 18 },
   /** Plan large d'introduction : l'île, l'école à gauche, l'église à droite. */
   WIDE_ILE: { center: [1.5, 3, -4], w: 66, h: 24, yaw: 0, pitch: 18 },
 } satisfies Record<string, Shot>;
