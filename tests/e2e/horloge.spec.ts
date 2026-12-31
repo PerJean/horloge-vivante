@@ -49,6 +49,7 @@ const CASES: [at: string, activity: string, anchor: string, room: string][] = [
   ['2027-01-11T23:00', 'dormir', 'ch.dodo', 'chambre'],
   ['2027-01-13T12:15', 'dejeuner', 'cui.chaise', 'cuisine'],
   ['2027-01-13T14:30', 'jouer_dehors', 'jar.balancoire', 'jardin'],
+  ['2027-01-13T13:17', 'jouer_dehors', 'jar.potager', 'jardin'],
   ['2027-01-17T09:45', 'eglise', 'egl.banc', 'eglise'],
 ];
 

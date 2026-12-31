@@ -153,6 +153,24 @@ describe('cible du lapin', () => {
     expect(at('2027-01-13T12:15:00').activity).toBe('dejeuner'); // mercredi midi à la maison
   });
 
+  it('change de coin du jardin tous les quarts d’heure', () => {
+    // Mercredi, jeux dehors de 13:00 à 16:30.
+    expect(at('2027-01-13T13:07:00')).toMatchObject({ anchor: 'jar.balancoire', shot: 'JARDIN_BALANCOIRE' });
+    expect(at('2027-01-13T13:17:00')).toMatchObject({ anchor: 'jar.potager', shot: 'JARDIN_POTAGER' });
+    expect(at('2027-01-13T13:32:00')).toMatchObject({ anchor: 'jar.bac_sable', shot: 'JARDIN_SABLE' });
+    expect(at('2027-01-13T14:30:00').anchor).toBe('jar.balancoire');
+  });
+
+  it('ne se déplace pas dans le jardin pour moins de 5 minutes', () => {
+    // Goûter avancé à 13:33 : les trois dernières minutes ne valent pas un trajet jusqu'au bac à sable.
+    const court = structuredClone(defaultPlanning());
+    for (const s of court.templates.maison!.slots) if (s.a === 'gouter') s.t = '13:33';
+    court.templates.maison!.slots = court.templates.maison!.slots.filter((s) => s.t <= '13:33' || s.t >= '17:00');
+    const cible = (iso: string) => targetAt(court, resolveAt(court, new Date(iso)), new Date(iso));
+    expect(cible('2027-01-13T13:20:00').anchor).toBe('jar.potager');
+    expect(cible('2027-01-13T13:31:00')).toMatchObject({ activity: 'jouer_dehors', anchor: 'jar.potager' });
+  });
+
   it('a une clé stable pendant un créneau', () => {
     expect(at('2027-01-11T19:00:00').key).toBe(at('2027-01-11T19:40:00').key);
   });
