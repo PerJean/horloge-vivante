@@ -15,6 +15,8 @@ import { createEnvironment, type Environment } from './env/Environment';
 import { createFx, type Fx } from './fx/Fx';
 import { createHouse, type House } from './house/House';
 import { disposeMaterials } from './materials';
+import { P_VOITURE, ROUTE_ANCHORS, ROUTE_PORTIERE, ROUTE_SHOTS, SAUT } from './route/layout';
+import { createRoute, type RouteSet } from './route/Route';
 import type { Target } from './staging';
 import { createVillage, type Village } from './village/Village';
 
@@ -103,6 +105,8 @@ export function createWorld(canvas: HTMLCanvasElement, opts: WorldOptions): Worl
   scene.add(house.group);
   const village: Village = createVillage();
   scene.add(village.group);
+  const sortie: RouteSet = createRoute();
+  scene.add(sortie.group);
   const env: Environment = createEnvironment(scene);
   const fx: Fx = createFx(scene);
   const camera = new CameraRig();
@@ -144,11 +148,22 @@ export function createWorld(canvas: HTMLCanvasElement, opts: WorldOptions): Worl
     anchors.set(id, { id, pos: a.pos, rotY: a.rotY, rotX: 0, room: a.room, posture: a.posture, standPos: frontOf(a.pos, a.rotY, seated), nav: false });
   }
 
-  const shots: Record<string, Shot> = { ...village.shots, ...house.shots };
-  const parts: Record<string, THREE.Object3D> = { ...village.parts, ...house.parts };
+  // Sorties en voiture : au volant, il est attaché à la caisse et la suit.
+  for (const [id, a] of Object.entries(ROUTE_ANCHORS)) {
+    const assis = a.posture === 'sit';
+    anchors.set(id, {
+      id, pos: a.pos, rotY: a.rotY, rotX: 0, room: a.room, posture: a.posture, nav: false,
+      standPos: assis ? ROUTE_PORTIERE : a.pos,
+      ...(assis ? { parent: 'voiture', leap: SAUT } : {}),
+    });
+  }
+
+  const shots: Record<string, Shot> = { ...ROUTE_SHOTS, ...village.shots, ...house.shots };
+  const parts: Record<string, THREE.Object3D> = { ...sortie.parts, ...village.parts, ...house.parts };
   const routes: Record<Route, readonly V3[]> = {
     ecole: village.paths.ecole.length ? village.paths.ecole : P_ECOLE,
     eglise: village.paths.eglise.length ? village.paths.eglise : P_EGLISE,
+    voiture: P_VOITURE,
   };
 
   const extras: CritterRig[] = [];
@@ -170,6 +185,7 @@ export function createWorld(canvas: HTMLCanvasElement, opts: WorldOptions): Worl
       setCandle: (v) => village.setCandle(v),
       setChurchDoor: (v) => village.setChurchDoor(v),
     },
+    sortie,
     makeExtra: (who) => {
       const outline = opts.quality !== 'eco';
       const r =
@@ -213,14 +229,15 @@ export function createWorld(canvas: HTMLCanvasElement, opts: WorldOptions): Worl
       napSky ??= { ...sky };
       s = dimByCurtains(sky, nap, napSky);
     }
-    env.applySky(s, isAway(room) ? village.focus(room) : houseFocus(room));
+    env.applySky(s, room === 'route' ? sortie.focus : isAway(room) ? village.focus(room) : houseFocus(room));
   };
 
   const applySky = (sky: SkyState): void => {
     const room = director.currentRoom();
     // Au village, la lampe mobile se place dans la classe, la cantine ou l'église.
     const away = isAway(room);
-    house.applySky(sky, away ? null : room);
+    house.applySky(sky, away || room === 'route' ? null : room);
+    sortie.applySky(sky);
     applyLights(sky);
     village.applySky(sky, away ? room : null);
     lastRoom = room;
@@ -283,6 +300,7 @@ export function createWorld(canvas: HTMLCanvasElement, opts: WorldOptions): Worl
       fx.update(dt);
       house.update(dt, now);
       village.update(dt, now);
+      sortie.update(dt);
       camera.update(dt);
       env.update(dt, camera.camera, camera.focusDistance);
       renderer.render(scene, camera.camera);
@@ -333,6 +351,7 @@ export function createWorld(canvas: HTMLCanvasElement, opts: WorldOptions): Worl
       fx.dispose();
       env.dispose();
       village.dispose();
+      sortie.dispose();
       house.dispose();
       house.props.dispose();
       disposeMaterials();

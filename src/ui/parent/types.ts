@@ -1,3 +1,4 @@
+import type { Calendrier } from '../../app/Calendrier';
 import type { Config } from '../../core/schedule/types';
 
 /** Onglets de l'écran parent (aussi utilisés par ?tab= dans la vitrine). */
@@ -91,6 +92,8 @@ export interface ParentDeps {
    * Absent : le panneau passe par localStorage (restorePrevious + loadConfig) puis saveConfig.
    */
   restorePrevious?(): Config | null;
+  /** Calendrier externe (src/app/Calendrier.ts). Absent : la carte n'est pas montrée. */
+  calendrier?: Pick<Calendrier, 'etat' | 'enregistrer' | 'actualiser'>;
 }
 
 export interface ParentPanelOptions {
@@ -106,7 +109,7 @@ export interface ParentPanelOptions {
   idleMs?: number;
 }
 
-export type PlanningView = 'modeles' | 'semaine' | 'exceptions';
+export type PlanningView = 'modeles' | 'semaine' | 'sorties' | 'exceptions';
 
 export interface ParentPanelHandle {
   close(): void;

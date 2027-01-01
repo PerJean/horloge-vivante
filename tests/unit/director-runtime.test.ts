@@ -15,6 +15,7 @@ import { createHouse } from '../../src/scene/house/House';
 import { BAIGNOIRE } from '../../src/scene/house/rooms/sdb';
 import { HOUSE_SHOTS } from '../../src/scene/house/shots';
 import { targetAt } from '../../src/scene/staging';
+import { ROUTE_SHOTS } from '../../src/scene/route/layout';
 import { CHURCH_SHOTS_LOCAL, PATH_SHOTS, SCHOOL_SHOTS_LOCAL } from '../../src/scene/village/layout';
 
 /** Monde minimal sous Node (sans renderer) : maison, lapin, metteur en scène. */
@@ -284,7 +285,7 @@ describe('cible du lapin', () => {
   });
 
   it('ne nomme que des plans de caméra qui existent', () => {
-    const plans = new Set(Object.keys({ ...HOUSE_SHOTS, ...SCHOOL_SHOTS_LOCAL, ...CHURCH_SHOTS_LOCAL, ...PATH_SHOTS }));
+    const plans = new Set(Object.keys({ ...HOUSE_SHOTS, ...SCHOOL_SHOTS_LOCAL, ...CHURCH_SHOTS_LOCAL, ...PATH_SHOTS, ...ROUTE_SHOTS }));
     const inconnus = new Set<string>();
     for (const id of ACTIVITY_IDS) if (!plans.has(activity(id).plan)) inconnus.add(`${id} : ${activity(id).plan}`);
     // Et ceux que choisit la mise en scène, sur une semaine entière.

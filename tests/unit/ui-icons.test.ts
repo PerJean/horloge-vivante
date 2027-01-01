@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { ACTIVITY_IDS } from '../../src/core/activities/types';
+import { GENRES_SORTIE, pictoSortie } from '../../src/core/activities/sorties';
 import { bunnyHeadSvg, pictoInner, pictoSvg } from '../../src/ui/icons';
+
+const PICTOS = [...ACTIVITY_IDS, ...GENRES_SORTIE.map(pictoSortie)];
 
 // Plages Unicode des emoji et pictogrammes : aucun ne doit apparaître dans les dessins.
 const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{1F000}-\u{1F2FF}]/u;
 
 describe('pictogrammes', () => {
-  it.each(ACTIVITY_IDS.map((id) => [id]))('%s a un picto SVG fait main (viewBox 64, contour 3,5, sans texte)', (id) => {
+  it.each(PICTOS.map((id) => [id]))('%s a un picto SVG fait main (viewBox 64, contour 3,5, sans texte)', (id) => {
     const svg = pictoSvg(id);
     expect(svg.startsWith('<svg')).toBe(true);
     expect(svg).toContain('viewBox="0 0 64 64"');
@@ -21,9 +24,9 @@ describe('pictogrammes', () => {
     expect(svg).not.toContain('undefined');
   });
 
-  it('chaque activité a un dessin différent', () => {
-    const drawings = new Set(ACTIVITY_IDS.map((id) => pictoInner(id)));
-    expect(drawings.size).toBe(ACTIVITY_IDS.length);
+  it('chaque activité, chaque sortie a un dessin différent', () => {
+    const drawings = new Set(PICTOS.map((id) => pictoInner(id)));
+    expect(drawings.size).toBe(PICTOS.length);
   });
 
   it('une activité inconnue retombe sur « temps libre »', () => {

@@ -1,6 +1,6 @@
 import type { AppEvents, ChangeEvt, ReminderEvt } from '../app/Ticker';
 import type { Emitter } from '../core/events';
-import { shouldAnnounce, shouldRemind } from '../core/schedule/resolve';
+import { rappelSlotMin, shouldAnnounce, shouldRemind } from '../core/schedule/resolve';
 import type { Config, Resolved } from '../core/schedule/types';
 import type { ChimeKind, ChimeResult } from './chime';
 import {
@@ -25,8 +25,6 @@ const MIN = 60_000;
 export const STALE_MS = 2 * MIN;
 /** Silence de nuit : à partir de « dormir » + 1 min. */
 export const NIGHT_GRACE_MS = 1 * MIN;
-/** Un rappel seulement si le créneau en cours dure au moins 30 min. */
-export const REMINDER_MIN_SLOT_MS = 30 * MIN;
 /** Volume de la phrase du dodo et de celle de la sieste. */
 export const SLEEP_VOLUME = 0.6;
 /** Volume des réactions la nuit et pendant la sieste. */
@@ -53,7 +51,7 @@ const SILENT = (why: string): Decision => ({ chime: null, text: null, volume: 0,
  * Que dire pour cet événement ? (pure : aucune horloge, aucun DOM)
  *  - changement : carillon d'annonce + phrase du registre ({nom}) ;
  *  - rappel : carillon de rappel + « Dans cinq minutes, … » (précédé de « On commence à ranger
- *    les jouets. » si l'on joue), seulement si le créneau en cours dure ≥ 30 min ;
+ *    les jouets. » si l'on joue), seulement si le créneau en cours dure ≥ 30 min (10 min avant une sortie) ;
  *  - silence : voix coupée, créneau `annonce: false`, nuit (de dormir + 1 min au réveil, sauf
  *    l'annonce du réveil si `announceWake`), rappel pendant la sieste, changement découvert
  *    plus de 2 min après coup (sauf en aperçu).
@@ -73,18 +71,18 @@ export function decide(evt: AnnouncerEvent, config: Config, now: Date): Decision
     // Pendant la nuit (le lapin dort depuis plus d'une minute) : rien, sauf le réveil.
     if (cur.activity === 'dormir' && age > NIGHT_GRACE_MS && evt.reason !== 'preview') return SILENT('nuit');
     const volume = isResting(r) ? SLEEP_VOLUME : 1;
-    return { chime: 'annonce', text: announceText(cur.activity, nom), volume, why: 'annonce' };
+    return { chime: 'annonce', text: announceText(cur, nom), volume, why: 'annonce' };
   }
 
   // Rappel 5 min avant.
   if (!config.voice.reminder5min) return SILENT('rappels coupés');
   const slot = r.end.getTime() - r.current.start.getTime();
-  if (slot < REMINDER_MIN_SLOT_MS) return SILENT('créneau court');
+  if (slot < rappelSlotMin(evt.next)) return SILENT('créneau court');
   if (r.current.activity === 'dormir' && now.getTime() - r.current.start.getTime() > NIGHT_GRACE_MS) return SILENT('nuit');
   // Le rappel réveillerait les enfants 5 min avant la fin de la sieste.
   if (r.current.activity === 'sieste') return SILENT('sieste');
   if (!shouldRemind(evt.next)) return SILENT('rappel:false');
-  const text = reminderText(evt.next.activity, r.current.activity, nom);
+  const text = reminderText(evt.next, r.current, nom);
   if (!text) return SILENT('pas de rappel');
   return { chime: 'rappel', text, volume: 1, why: 'rappel' };
 }

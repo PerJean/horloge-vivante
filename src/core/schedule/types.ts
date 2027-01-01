@@ -1,3 +1,4 @@
+import type { GenreSortie } from '../activities/sorties';
 import type { ActivityId, SlotOutfitId } from '../activities/types';
 
 export const DAY_KEYS = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'] as const; // index = Date.getDay()
@@ -31,10 +32,22 @@ export interface DateException {
   label?: string;
 }
 
+/** Une sortie datée (courses, docteur, vacances…) : elle passe devant le modèle de journée. */
+export interface Sortie {
+  id: string;
+  genre: GenreSortie;
+  /** Mot choisi par le parent, à la place de celui du genre. */
+  mot?: string;
+  /** Départ et retour, heure locale : YYYY-MM-DDTHH:MM. */
+  de: string;
+  a: string;
+}
+
 export interface Planning {
   week: Record<DayKey, string>;
   templates: Record<string, Template>;
   exceptions: DateException[];
+  sorties?: Sortie[];
 }
 
 export type Quality = 'auto' | 'eco' | 'belle';
@@ -68,8 +81,10 @@ export interface Occurrence {
   template: string;
   /** Minuit du jour auquel appartient le créneau. */
   day: Date;
-  /** Rang du créneau dans son modèle. */
+  /** Rang du créneau dans son modèle (−1 pour une sortie). */
   index: number;
+  /** Sortie en cours (activité `sortie`). */
+  sortie?: Sortie;
 }
 
 export interface Resolved {
@@ -80,4 +95,6 @@ export interface Resolved {
   /** 0 ≤ progress < 1, calculé en millisecondes absolues. */
   progress: number;
   remainingMs: number;
+  /** En sortie, à l'heure où il dormirait à la maison. */
+  nuit?: boolean;
 }

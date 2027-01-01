@@ -58,7 +58,7 @@ function setup() {
     parts: { ...village.parts, ...house.parts },
     anchor: (id) => anchors.get(id) ?? null,
     shot: (id) => village.shots[id] ?? house.shots[id] ?? null,
-    route: (r) => village.paths[r],
+    route: (r) => (r === 'voiture' ? [] : village.paths[r]),
     village: {
       setGate: (v) => village.setGate(v),
       ringBell: (s) => {

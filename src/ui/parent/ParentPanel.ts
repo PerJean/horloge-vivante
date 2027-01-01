@@ -154,6 +154,8 @@ function createPanel(host: HTMLElement, deps: ParentDeps, opts: ParentPanelOptio
     flashSlot: null,
     tester: { day: dayKeyOf(today), t: roundTo5(formatHHMM(today)), fast: false },
     exc: { from: ymd(today), to: ymd(today), template: noSchoolTemplate(saved.planning) ?? '', label: '' },
+    sortie: { genre: 'courses', mot: '', from: ymd(today), to: ymd(today), t0: '14:00', t1: '16:00' },
+    cal: { edition: false, url: '', cle: '', liste: null, choix: [], tout: false, occupe: false, erreur: '' },
     importPreview: null,
     scrollToPreview: false,
     pasteOpen: false,

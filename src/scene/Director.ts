@@ -7,12 +7,15 @@ import { ANCHOR_DEFS, roomAt } from '../core/nav/layout';
 import type { Animator } from '../anim/Animator';
 import type { Hopper } from '../anim/Hopper';
 import { CLIPS } from '../anim/clips';
+import { conduire } from '../anim/clips/sortie';
 import { placeAtAnchor } from '../anim/place';
 import type { CritterRig } from '../characters/rig';
 import type { CameraRig } from './CameraRig';
 import type { Posture, Shot, V3 } from './contracts';
 import type { Fx } from './fx/Fx';
 import type { PropLibraryImpl } from './props/PropLibrary';
+import { ALLEE, PORTIERE, SAUT, SIEGE } from './route/layout';
+import type { RouteControls } from './route/Route';
 import { idleFor, onPosture, stageOf, type CastId, type ExtraSpec, type FxSpec, type ProgramItem, type Stage, type Target } from './staging';
 import type { StageRuntime } from './stages/types';
 
@@ -58,6 +61,8 @@ export interface DirectorWorld {
   route(r: Route): readonly V3[];
   /** Commandes du village (portail, cloche, lumignon, porte de l'église) ; facultatif (tests). */
   village?: VillageControls;
+  /** La voiture des sorties ; facultatif (tests). */
+  sortie?: RouteControls;
   /** Fabrique un autre personnage (Maman, Papa, copains…) ; facultatif (tests). */
   makeExtra?(who: CastId): { rig: CritterRig; animator: Animator } | null;
 }
@@ -163,6 +168,7 @@ export class Director {
       rig: world.rig,
       animator: world.animator,
       village: world.village ?? null,
+      route: world.sortie ?? null,
       extra: (who) => {
         const e = this.extras.get(who);
         return e && e.active ? { rig: e.rig, animator: e.animator } : null;
@@ -197,7 +203,7 @@ export class Director {
     const from: Situation = this.runner || this.queue.length ? this.situationNow() : this.here;
     const steps = planTransition(from, to, { announce: !!opts.announce });
     const est = estimateMs(steps, (a) => this.walkMs(a));
-    const midRoute = (this.runner?.name ?? '').startsWith('travel');
+    const midRoute = (this.runner?.name ?? '').startsWith('travel') || this.runner?.name === 'drive';
     if (
       midRoute ||
       shouldSnap({
@@ -344,6 +350,9 @@ export class Director {
   private enter(t: Target, a: AnchorInfo, snapCamera: boolean): void {
     const w = this.w;
     this.detach();
+    // La voiture d'abord : l'ancre du volant s'y attache.
+    w.sortie?.place(t.sortie ? 'route' : 'maison');
+    w.sortie?.setDestination(t.sortie);
     placeAtAnchor(w.rig, { pos: a.pos, rotY: a.rotY, rotX: a.rotX });
     if (a.parent) this.attachTo(w.parts[a.parent] ?? null);
     this.posture = a.posture;
@@ -500,6 +509,8 @@ export class Director {
         return this.stepMove(s.toAnchor, 'hop');
       case 'travel':
         return this.stepTravel(s.route, s.direction);
+      case 'drive':
+        return this.stepDrive(s.direction);
       case 'enter':
         return this.stepEnter();
     }
@@ -642,9 +653,76 @@ export class Director {
     if (dir === 'retour') pts.reverse();
     // On ouvre le portail de l'école ou la porte de l'église pour passer.
     if (route === 'ecole') w.village?.setGate(1);
-    else w.village?.setChurchDoor(1);
+    else if (route === 'eglise') w.village?.setChurchDoor(1);
+    else if (dir === 'aller') w.sortie?.setDestination(this.target?.sortie ?? null);
     w.camera.follow(w.rig.root);
     return this.runMoves(`travel:${route}`, [{ kind: 'hops', pts, speed: ROUTE_SPEED }], null);
+  }
+
+  /**
+   * La voiture, devant la maison. Aller : il saute au volant et la voiture s'éloigne vers nous ; l'image
+   * suivante, elle est sur la route. Retour : l'inverse. La caméra change de plan d'un coup, comme au cinéma.
+   */
+  private stepDrive(sens: 'aller' | 'retour'): Runner {
+    const w = this.w;
+    const route = w.sortie;
+    const volant = this.w.anchor('rte.volant');
+    const voiture = w.parts.voiture;
+    if (!route || !volant || !voiture) return { name: 'drive', update: () => true };
+    const DUREE = 4.2;
+    const shot = w.shot('ROUTE_MAISON');
+    const assis = (): void => {
+      w.hopper.stop();
+      this.detach();
+      placeAtAnchor(w.rig, { pos: [ALLEE.x + SIEGE[0], SIEGE[1], voiture.getWorldPosition(this.tmp).z + SIEGE[2]], rotY: 0 });
+      this.attachTo(voiture);
+      w.animator.play(conduire, { fade: 0.2 });
+      this.posture = 'sit';
+    };
+    let saut: MoveRun | null = null;
+    let u = 0;
+    if (sens === 'aller') {
+      if (shot) w.camera.goTo(shot);
+      this.detach();
+      saut = this.startMove({ kind: 'hops', pts: [[ALLEE.x + SIEGE[0], SIEGE[1], ALLEE.place + SIEGE[2]]], speed: WALK_SPEED, endRotY: 0, leap: SAUT });
+    } else {
+      route.drive('retour', 0);
+      assis();
+      if (shot) w.camera.snapTo(shot);
+    }
+    return {
+      name: 'drive',
+      update: (dt) => {
+        if (saut) {
+          if (!saut.update(dt)) return false;
+          saut = null;
+          if (sens === 'retour') return true;
+          assis();
+          return false;
+        }
+        u = Math.min(1, u + dt / DUREE);
+        // Départ en douceur, et à l'arrivée un freinage en douceur.
+        route.drive(sens, sens === 'aller' ? u * u : 1 - (1 - u) * (1 - u));
+        if (u < 1) return false;
+        if (sens === 'aller') {
+          route.place('route');
+          route.setSpeed(2.2, true);
+          const t = this.target;
+          const suite = t ? w.shot(t.shot) : null;
+          if (suite) w.camera.snapTo(suite);
+          this.hereAnchor = volant;
+          this.posture = 'sit';
+          if (this.here) this.here = { ...this.here, anchor: volant.id, zone: 'sortie' };
+          return true;
+        }
+        this.detach();
+        w.animator.play(CLIPS.idle_stand, { fade: 0.25 });
+        this.posture = 'stand';
+        this.hereAnchor = null;
+        saut = this.startMove({ kind: 'hops', pts: [PORTIERE], speed: WALK_SPEED, leap: SAUT });
+        return false;
+      },
+    };
   }
 
   private stepEnter(): Runner {
@@ -798,7 +876,7 @@ export class Director {
     const base = this.here as Situation;
     const p = this.rootPos();
     const room = roomAt(p);
-    const zone: Zone = room === null ? (p[0] < -18 ? 'ecole' : p[0] > 20 ? 'eglise' : 'jardin') : room === 'jardin' ? 'jardin' : 'maison';
+    const zone: Zone = room === null ? (p[2] < -25 ? 'sortie' : p[0] < -18 ? 'ecole' : p[0] > 20 ? 'eglise' : 'jardin') : room === 'jardin' ? 'jardin' : 'maison';
     const ex = this.w.rig.getExtras();
     return { ...base, anchor: '?', zone, outfit: this.w.rig.getOutfit(), backpack: !!ex.backpack, winter: !!ex.winter };
   }
@@ -857,5 +935,6 @@ function zoneOfRoom(r: RoomId): Zone {
   if (r === 'jardin') return 'jardin';
   if (r.startsWith('ecole')) return 'ecole';
   if (r === 'eglise') return 'eglise';
+  if (r === 'route') return 'sortie';
   return 'maison';
 }

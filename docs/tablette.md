@@ -128,4 +128,6 @@ Ouvrez l'écran parent › **Diagnostic**. Il affiche l'état de l'écran allum�
 | « Prêt hors-ligne » n'est pas coché | Rouvrez l'application avec le Wi-Fi allumé et attendez une minute. |
 | Une barre ou une bannière cache le haut de l'écran | Activez une Concentration (iPad) ou « Ne pas déranger » (Android). |
 
+Si vous utilisez le calendrier Home Assistant, sa clé n'est pas dans la sauvegarde : voir [calendrier.md](calendrier.md).
+
 Pensez aussi à faire une **sauvegarde** du planning (écran parent › **Sauvegarde** › Exporter) une fois tout réglé.

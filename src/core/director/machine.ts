@@ -19,7 +19,8 @@ export interface Situation {
   cold: boolean;
 }
 
-export type Route = 'ecole' | 'eglise';
+/** Chemins du village, et l'allée jusqu'à la voiture (sorties). */
+export type Route = 'ecole' | 'eglise' | 'voiture';
 
 export type Step =
   /** Finir le geste en cours (attendre le prochain exitAt du clip, 2 s au plus). */
@@ -36,6 +37,8 @@ export type Step =
   | { kind: 'hop'; toAnchor: string }
   /** Trajet dehors sur un chemin du village. */
   | { kind: 'travel'; route: Route; direction: 'aller' | 'retour' }
+  /** En voiture : monter et s'éloigner de la maison, ou y revenir et descendre. */
+  | { kind: 'drive'; direction: 'aller' | 'retour' }
   /** Arriver : clip d'entrée de l'activité, puis ses boucles. */
   | { kind: 'enter'; activity: ActivityId };
 
@@ -43,11 +46,12 @@ export type Step =
 export const ROUTE_ENDS: Record<Route, { home: string; away: string }> = {
   ecole: { home: 'ent.porte', away: 'eco.portail' },
   eglise: { home: 'jar.portillon', away: 'egl.porte' },
+  voiture: { home: 'ent.porte', away: 'rte.volant' },
 };
 
 const HOME_ZONES: Zone[] = ['maison', 'jardin'];
 const isHome = (z: Zone) => HOME_ZONES.includes(z);
-const routeOf = (z: Zone): Route | null => (z === 'ecole' ? 'ecole' : z === 'eglise' ? 'eglise' : null);
+const routeOf = (z: Zone): Route | null => (z === 'ecole' ? 'ecole' : z === 'eglise' ? 'eglise' : z === 'sortie' ? 'voiture' : null);
 
 /** Activités dont le clip d'entrée change lui-même la tenue (au bon moment du geste). */
 const DRESSING: ActivityId[] = ['habiller', 'pyjama'];
@@ -80,6 +84,21 @@ export function planTransition(from: Situation, to: Situation, opts: { announce:
   const walk = (toAnchor: string): void => void steps.push({ kind: 'walk', toAnchor });
   const hop = (toAnchor: string): void => void steps.push({ kind: 'hop', toAnchor });
   const travel = (route: Route, direction: 'aller' | 'retour'): void => void steps.push({ kind: 'travel', route, direction });
+  /** Sur la route, il est déjà au volant (ou y dort). */
+  const auVolant = (a: string): boolean => a === 'rte.volant' || a === 'rte.dodo';
+  /** Du lieu d'une activité jusqu'à la maison. */
+  const rentrer = (route: Route): void => {
+    if (!auVolant(from.anchor)) hop(ROUTE_ENDS[route].away);
+    if (route === 'voiture') steps.push({ kind: 'drive', direction: 'retour' });
+    travel(route, 'retour');
+  };
+  /** De la maison jusqu'à l'ancre de l'activité. */
+  const partir = (route: Route): void => {
+    walk(ROUTE_ENDS[route].home);
+    travel(route, 'aller');
+    if (route === 'voiture') steps.push({ kind: 'drive', direction: 'aller' });
+    if (!auVolant(to.anchor)) hop(to.anchor);
+  };
   /** Se déshabiller devant la baignoire (bonnet d'hiver compris). */
   const undress = (): void => {
     walk(BATH_SIDE);
@@ -102,25 +121,24 @@ export function planTransition(from: Situation, to: Situation, opts: { announce:
     // Départ : tenue, bonnet, cartable à la patère (école), sortie, chemin.
     const wrapUp = to.cold && !to.backpack && !from.winter;
     if (wrapUp && toRoute === 'eglise') walk(GARDEN_DOOR);
+    if (wrapUp && toRoute === 'voiture') walk('ent.patere');
     if (needOutfit || wrapUp) outfit(to.outfit, false, from.winter || wrapUp);
     if (to.backpack) {
       walk('ent.patere');
       outfit(to.outfit, true, to.cold, false);
     }
-    walk(ROUTE_ENDS[toRoute].home);
-    travel(toRoute, 'aller');
-    hop(to.anchor);
+    partir(toRoute);
     if (to.cold && !to.winter) outfit(to.outfit, to.backpack, false);
   } else if (fromRoute && isHome(to.zone)) {
     // Retour : bonnet, chemin, cartable raccroché, puis la pièce de destination.
     if (to.cold && !from.winter) outfit(worn, from.backpack, true);
-    hop(ROUTE_ENDS[fromRoute].away);
-    travel(fromRoute, 'retour');
+    rentrer(fromRoute);
     if (from.backpack) {
       walk('ent.patere');
       outfit(needOutfit ? to.outfit : worn, false, to.winter, false);
     } else if (needOutfit || (to.cold && !to.winter)) {
       if (to.cold && !to.winter && fromRoute === 'eglise') walk(GARDEN_DOOR);
+      if (to.cold && !to.winter && fromRoute === 'voiture') walk('ent.patere');
       outfit(needOutfit ? to.outfit : worn, false, to.winter);
     }
     if (entersBath) undress();
@@ -128,17 +146,17 @@ export function planTransition(from: Situation, to: Situation, opts: { announce:
   } else if (fromRoute && toRoute && fromRoute === toRoute) {
     // Même lieu (classe → cantine, cour → classe) : petit déplacement.
     if (needOutfit || (to.winter && !from.winter)) outfit(to.outfit, to.backpack, from.winter || to.winter);
-    if (from.anchor !== to.anchor) hop(to.anchor);
+    if (from.anchor !== to.anchor && !(auVolant(from.anchor) && auVolant(to.anchor))) hop(to.anchor);
     if (from.winter && !to.winter) outfit(to.outfit, to.backpack, false);
   } else if (fromRoute && toRoute) {
-    // De l'école à l'église (rare) : on repasse par la maison.
+    // D'un lieu à l'autre (docteur pendant l'école) : on repasse par la maison, où reste le cartable.
     if (to.cold && !from.winter) outfit(worn, from.backpack, true);
-    hop(ROUTE_ENDS[fromRoute].away);
-    travel(fromRoute, 'retour');
-    if (needOutfit) outfit(to.outfit, to.backpack, to.cold);
-    walk(ROUTE_ENDS[toRoute].home);
-    travel(toRoute, 'aller');
-    hop(to.anchor);
+    rentrer(fromRoute);
+    if (from.backpack !== to.backpack) {
+      walk('ent.patere');
+      outfit(to.outfit, to.backpack, to.cold, needOutfit);
+    } else if (needOutfit) outfit(to.outfit, to.backpack, to.cold);
+    partir(toRoute);
     if (to.cold && !to.winter) outfit(to.outfit, to.backpack, false);
   }
 
@@ -157,7 +175,8 @@ export function estimateMs(steps: Step[], walkMs: (toAnchor: string) => number =
       case 'outfit': ms += s.puff ? 900 : 700; break;
       case 'walk': ms += walkMs(s.toAnchor); break;
       case 'hop': ms += 2500; break;
-      case 'travel': ms += 22000; break;
+      case 'travel': ms += s.route === 'voiture' ? 6000 : 22000; break;
+      case 'drive': ms += 7000; break;
       case 'enter': ms += 1500; break;
     }
   }

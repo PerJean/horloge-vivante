@@ -3,6 +3,7 @@ import { activity } from '../core/activities/registry';
 import { resolveAt, shouldAnnounce } from '../core/schedule/resolve';
 import { loadConfig, restorePrevious, saveConfig, type KV } from '../core/schedule/storage';
 import type { Config, Resolved } from '../core/schedule/types';
+import { Calendrier } from './Calendrier';
 import { skyAt } from '../core/sky';
 import { daySeed } from '../core/time/civil';
 import { TimeSource } from '../core/time/TimeSource';
@@ -68,6 +69,24 @@ export function startApp(canvas: HTMLCanvasElement, params: DebugParams): void {
 
   // ── Temps ──
   const time = new TimeSource();
+  const calendrier = new Calendrier({
+    kv,
+    // Une heure simulée par l'URL compte, pas celle d'un aperçu lancé par les parents.
+    now: () => (params.start ? time.now() : new Date()),
+    // Pas de placement direct : si la sortie a lieu maintenant, il y va ; sinon la scène en cours continue.
+    onChange: () => {
+      fusionner();
+      ticker.refresh('tick');
+    },
+    log,
+  });
+  /** Ce que suit l'horloge : la configuration des parents, plus les sorties du calendrier et de l'URL (jamais enregistrées). */
+  let suivi: Config = cfg;
+  const fusionner = (): void => {
+    const ajouts = [...calendrier.sorties, ...(params.sortie ? [params.sortie] : [])];
+    suivi = ajouts.length ? { ...cfg, planning: { ...cfg.planning, sorties: [...(cfg.planning.sorties ?? []), ...ajouts] } } : cfg;
+  };
+  fusionner();
   const applyDebugTime = (): void => {
     if (params.start) time.set(params.start);
     if (params.speed !== 1) time.setSpeed(params.speed);
@@ -75,7 +94,7 @@ export function startApp(canvas: HTMLCanvasElement, params: DebugParams): void {
   };
   applyDebugTime();
   const bus = new Emitter<AppEvents>();
-  const ticker = new Ticker(time, () => cfg.planning, bus);
+  const ticker = new Ticker(time, () => suivi.planning, bus);
 
   // ── Interface ──
   installGestureGuards();
@@ -118,7 +137,7 @@ export function startApp(canvas: HTMLCanvasElement, params: DebugParams): void {
   const forcedActivity = params.activity;
   const targetFor = (now: Date, r: Resolved): Target => {
     const rr = forcedActivity ? { ...r, current: { ...r.current, activity: forcedActivity } } : r;
-    return targetAt(cfg.planning, rr, now);
+    return targetAt(suivi.planning, rr, now);
   };
   let hiddenAt: number | null = null;
   let hiddenMs = 0;
@@ -138,7 +157,7 @@ export function startApp(canvas: HTMLCanvasElement, params: DebugParams): void {
 
   bus.on('activity:init', ({ now, resolved }) => {
     sync(now, resolved, { snap: true });
-    world.tick(now, resolved.progress, skyAt(cfg.planning, now));
+    world.tick(now, resolved.progress, skyAt(suivi.planning, now));
   });
   bus.on('activity:change', (e) => {
     const now = time.now();
@@ -149,9 +168,9 @@ export function startApp(canvas: HTMLCanvasElement, params: DebugParams): void {
   bus.on('clock:jump', ({ now, resolved }) => sync(now, resolved, { snap: true, jumped: true }));
   bus.on('tick', ({ now, resolved }) => {
     sync(now, resolved, {});
-    const sky = skyAt(cfg.planning, now);
+    const sky = skyAt(suivi.planning, now);
     world.tick(now, resolved.progress, sky);
-    hud.update({ now, resolved, sky, config: cfg });
+    hud.update({ now, resolved, sky, config: suivi });
     softRestartCheck(now);
   });
 
@@ -192,6 +211,7 @@ export function startApp(canvas: HTMLCanvasElement, params: DebugParams): void {
   const applyConfig = (c: Config): void => {
     const qualityChanged = c.display.quality !== cfg.display.quality;
     cfg = c;
+    fusionner();
     voice.applyConfig(c.voice);
     chime.setVolume(c.voice.volume);
     overlay.setName(c.bunnyName);
@@ -269,6 +289,7 @@ export function startApp(canvas: HTMLCanvasElement, params: DebugParams): void {
       restartWithUpdate: () => void pwa.applyUpdate(),
       updateAvailable: () => pwa.state().updateReady,
       version: __APP_VERSION__,
+      calendrier,
       restorePrevious: () => {
         if (!kv || !restorePrevious(kv)) return null;
         const c = loadConfig(kv).config;
@@ -290,6 +311,7 @@ export function startApp(canvas: HTMLCanvasElement, params: DebugParams): void {
     if (world.director.busy) return 30;
     const a = lastTarget?.activity;
     if (!a) return 24;
+    if (lastTarget?.anchor === 'rte.dodo') return 10;
     return cfg.display.quality === 'eco' ? Math.min(20, activity(a).fps) : activity(a).fps;
   };
   const loop = (t: number): void => {
@@ -357,7 +379,7 @@ export function startApp(canvas: HTMLCanvasElement, params: DebugParams): void {
     if (r) {
       lastTarget = null;
       sync(time.now(), r, { snap: true });
-      world.tick(time.now(), r.progress, skyAt(cfg.planning, time.now()));
+      world.tick(time.now(), r.progress, skyAt(suivi.planning, time.now()));
     }
     log(`monde 3D reconstruit (${why})`);
   };
@@ -390,6 +412,7 @@ export function startApp(canvas: HTMLCanvasElement, params: DebugParams): void {
         now: time.now().toISOString(),
         activity: r?.current.activity ?? null,
         next: r?.next.activity ?? null,
+        sortie: r?.current.sortie?.genre ?? null,
         target: lastTarget,
         world: world.state(),
         stats: world.stats(),
@@ -424,5 +447,6 @@ export function startApp(canvas: HTMLCanvasElement, params: DebugParams): void {
     };
     requestAnimationFrame(settle);
   });
+  calendrier.start();
   if (params.parent) void openParent();
 }

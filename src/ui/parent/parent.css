@@ -2243,3 +2243,35 @@
 .pp-sheet-actions.is-stack .pp-btn {
   width: 100%;
 }
+
+/* Sorties */
+.pp-act-grid + .pp-exc-form {
+  margin-top: 18px;
+}
+.pp-cal-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+  margin: 14px 0;
+}
+.pp-cal-form .pp-input {
+  width: 100%;
+}
+.pp-cal-aide,
+.pp-cal-ignores {
+  color: var(--pp-muted);
+  line-height: 1.5;
+}
+.pp-cal-aide {
+  padding-left: 22px;
+}
+.pp-cal-ignores summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.pp-cal .pp-row {
+  margin-top: 14px;
+}

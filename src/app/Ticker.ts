@@ -1,5 +1,5 @@
 import { Emitter } from '../core/events';
-import { resolveAt, shouldRemind } from '../core/schedule/resolve';
+import { rappelSlotMin, resolveAt, shouldRemind } from '../core/schedule/resolve';
 import type { Occurrence, Planning, Resolved } from '../core/schedule/types';
 import type { TimeSource } from '../core/time/TimeSource';
 
@@ -35,7 +35,7 @@ export type AppEvents = {
 const MIN = 60_000;
 
 export function occKey(o: Occurrence): string {
-  return `${o.start.getTime()}|${o.activity}`;
+  return `${o.start.getTime()}|${o.activity}${o.sortie ? `|${o.sortie.id}` : ''}`;
 }
 
 /**
@@ -135,7 +135,7 @@ export class Ticker {
     if (
       r.remainingMs <= 5 * MIN &&
       r.remainingMs > 4 * MIN &&
-      slotLen >= 30 * MIN &&
+      slotLen >= rappelSlotMin(r.next) &&
       this.remindedFor !== nextKey &&
       shouldRemind(r.next)
     ) {

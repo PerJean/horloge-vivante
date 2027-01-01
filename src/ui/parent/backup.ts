@@ -82,6 +82,7 @@ export function summarizeConfig(c: Config): { label: string; value: string }[] {
             .join(' · ')
         : 'aucune',
     },
+    { label: 'Sorties', value: c.planning.sorties?.length ? String(c.planning.sorties.length) : 'aucune' },
     {
       label: 'Voix',
       value: `${c.voice.enabled ? 'activée' : 'coupée'}, volume ${Math.round(c.voice.volume * 100)} %, vitesse ${c.voice.rate.toFixed(2).replace('.', ',')}`,

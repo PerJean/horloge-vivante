@@ -83,6 +83,61 @@ test.describe('activités en option', () => {
   }
 });
 
+/** Sorties datées (voiture et pancarte), simulées par l'URL. */
+const SORTIES: [nom: string, at: string, sortie: string, anchor: string, shot: string][] = [
+  ['courses, en route', '2027-01-13T14:03', 'courses,2027-01-13T14:00,2027-01-13T16:00', 'rte.volant', 'ROUTE_VOITURE'],
+  ['docteur pendant l’école', '2027-01-11T10:45', 'docteur,2027-01-11T10:00,2027-01-11T11:30', 'rte.arret', 'ROUTE_ARRET'],
+  ['vacances, la nuit', '2027-02-15T23:00', 'vacances,2027-02-13T09:00,2027-02-20T18:00', 'rte.dodo', 'ROUTE_VOITURE'],
+];
+
+test.describe('sorties', () => {
+  for (const [nom, at, sortie, anchor, shot] of SORTIES) {
+    test(nom, async ({ page }, info) => {
+      const s = await open(page, `snap=1&freeze=1&at=${at}&sortie=${sortie}`);
+      expect(s.activity).toBe('sortie');
+      expect(s.world).toMatchObject({ activity: 'sortie', anchor, room: 'route', shot, moving: false });
+      await info.attach(nom, { body: await page.screenshot(), contentType: 'image/png' });
+    });
+  }
+
+  test('le mot choisi par les parents s’affiche, puis la journée reprend', async ({ page }) => {
+    const sortie = 'sortie=autre,2027-01-13T14:00,2027-01-13T16:00,Piscine';
+    await open(page, `snap=1&freeze=1&at=2027-01-13T14:30&${sortie}`);
+    await expect(page.locator('#hud')).toContainText('Piscine');
+    const s = await open(page, `snap=1&freeze=1&at=2027-01-13T16:10&${sortie}`);
+    expect(s.world).toMatchObject({ activity: 'jouer_dehors', room: 'jardin' });
+  });
+
+  test('les sorties viennent aussi du calendrier Home Assistant', async ({ page }) => {
+    await page.route('https://ha.test/**', (r) =>
+      r.fulfill({
+        headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization' },
+        json: [{ summary: 'Piscine', start: { dateTime: '2027-01-13T14:00:00+01:00' }, end: { dateTime: '2027-01-13T16:00:00+01:00' } }],
+      }),
+    );
+    await page.addInitScript(() =>
+      localStorage.setItem('horloge-vivante:calendrier', JSON.stringify({ url: 'https://ha.test', cle: 'x', calendriers: ['calendar.a'], tout: false })),
+    );
+    await open(page, 'snap=1&freeze=1&at=2027-01-13T14:30');
+    await expect(page.locator('#hud')).toContainText('Piscine');
+    await expect.poll(async () => (await state(page)).world.room).toBe('route');
+  });
+
+  test('il part en voiture à l’heure de la sortie', async ({ page }) => {
+    test.setTimeout(180_000);
+    await open(page, 'at=2027-01-13T13:59:57&sortie=courses,2027-01-13T14:00,2027-01-13T16:00');
+    expect((await state(page)).world.room).toBe('jardin');
+    await page.waitForFunction(
+      () => {
+        const w = (window.__horloge as unknown as { getState(): AppState }).getState().world;
+        return w.activity === 'sortie' && w.room === 'route' && !w.moving;
+      },
+      null,
+      { timeout: 150_000 },
+    );
+  });
+});
+
 test('le soir, l’interface montre l’activité et la suivante', async ({ page }) => {
   await open(page, 'snap=1&freeze=1&at=2027-01-11T20:05');
   await expect(page.locator('#hud')).toContainText('Dents');

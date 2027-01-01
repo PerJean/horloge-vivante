@@ -19,6 +19,7 @@ import { CLIPS_CHAMBRE } from './chambre';
 import { CLIPS_CUISINE } from './cuisine';
 import { CLIPS_DEHORS } from './dehors';
 import { CLIPS_JEUX } from './jeux';
+import { CLIPS_SORTIE } from './sortie';
 
 /** Tous les clips connus, par nom (vitrine, tests, Director). */
 export const CLIPS = {
@@ -48,6 +49,7 @@ export const ALL_CLIPS: Readonly<Record<string, ClipDef>> = {
   ...CLIPS_CUISINE,
   ...CLIPS_JEUX,
   ...CLIPS_DEHORS,
+  ...CLIPS_SORTIE,
 };
 
 export function getClip(name: string): ClipDef | null {

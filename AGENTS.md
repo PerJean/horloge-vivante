@@ -52,6 +52,8 @@ TimeSource → Ticker (1 Hz) → resolveAt(planning, now) → targetAt() → Dir
 | Planning par défaut, modèles et exceptions | `src/core/schedule/` |
 | Où est le lapin à un instant donné | `src/scene/staging.ts` (`targetAt`) |
 | Phases de la journée d'école (arrivée, classe, récré, sortie, cantine) | `src/core/schedule/schoolDay.ts`, puis la table `SCHOOL` de `staging.ts` |
+| Sorties datées (voiture et pancarte) : dessins, mots, phrases | `src/core/activities/sorties.ts` ; insertion dans la journée : `timeline` dans `schedule/resolve.ts` ; décor : `src/scene/route/` |
+| Calendrier Home Assistant | `src/core/schedule/calendrier.ts` (événement → sortie), `src/system/homeAssistant.ts` (réseau), `src/app/Calendrier.ts` (lecture toutes les 15 min, cache) |
 | Étapes d'une transition (finir, coucou, ranger, marcher) | `src/core/director/machine.ts` décide, `src/scene/Director.ts` exécute |
 | Programme, objets, particules, autres personnages | `src/scene/stages/<groupe>.ts`, voir le tableau suivant |
 | Gestes | `src/anim/clips/<groupe>.ts`, plus `dents`, `repas` et `generic` |
@@ -72,6 +74,7 @@ Les noms des groupes sont trompeurs, voici ce qu'ils contiennent :
 | `cuisine` | petit-déj, goûter, déjeuner, dîner, **et les dents** (clips dans `clips/dents.ts`) |
 | `jeux` | jouer, lire, temps libre, **et jouer dehors** (tout le jardin) |
 | `dehors` | école, cantine, église. **Pas le jardin** |
+| `sortie` | la voiture : au volant, arrêt, nuit |
 
 Repère : y vers le haut, façade ouverte vers +z (côté caméra), 1 unité ≈ la hauteur du lapin. Étage à y = 2,8.
 
@@ -102,6 +105,8 @@ Puis **ouvre l'image et regarde-la**. `shots/` est ignoré par git.
 - **`&snap=1` supprime les trajets** : parfait pour une scène, trompeur pour une transition. Pour voir le lapin finir, faire coucou et marcher, retire-le et pars quelques secondes avant l'heure : `?test=1&at=2027-01-11T07:14:57`.
 - **Juge un geste sur un film, pas sur une image** : avec `snap=1`, le programme part du début, et une capture prise trop tôt ne montre que la préparation (pour les dents, le brossage commence vers 12 s).
 - **Suivre tout un créneau** (assiette qui se vide, tour du jardin) : ajoute `&speed=60`, soit une minute par seconde. Seule l'horloge accélère, pas les gestes : un geste de fin de créneau est donc coupé. Pour le rangement des jouets (30 s, à partir de 95 % du créneau), reste à vitesse normale et pars juste avant : `&at=2027-01-11T17:56:55`. `&freeze=1` arrête l'heure, l'animation continue.
+- `&sortie=<genre>,<départ>,<retour>[,<mot>]` simule une sortie, par exemple `&sortie=docteur,2027-01-11T14:00,2027-01-11T16:00`. Les genres sont dans `GENRES_SORTIE`. `&activity=sortie` seul n'a ni genre ni dates.
+- `parent-dev.html?tab=planning&view=sorties&exc=1&cal=1` montre la vue « Sorties » avec des données factices.
 - `&activity=<id>` force une activité, mais le badge et la bulle suivent toujours l'heure.
 - `?dev=rig&view=front&winter=1` montre le lapin seul. Sans `view`, `pose`, `clip`, `outfit`, `who` ou `eyes`, on obtient la planche-contact (options en tête de `src/debug/RigShowcase.ts`).
 - `window.__horloge.getState()` donne l'activité, l'ancre, la pièce, le clip et le nombre de triangles et de draw calls.
@@ -122,6 +127,8 @@ Puis **ouvre l'image et regarde-la**. `shots/` est ignoré par git.
 4. au besoin une ancre dans `nav/layout.ts` et un plan dans `house/shots.ts` (le nom de l'ancre n'est pas vérifié, voir les pièges) ;
 5. ses clips, puis sa mise en scène dans la table `STAGES_*` du groupe. Sans mise en scène, il joue le repos de la posture de l'ancre (debout, assis, endormi), sans erreur ;
 6. si elle figure dans le planning par défaut, un cas dans `CASES` de `tests/e2e/horloge.spec.ts` et un horaire dans `scripts/shots.mjs`. Sinon, un cas dans `OPTIONS` du même fichier, et filme-la avec `&activity=<id>` : ne l'ajoute pas à `defaults.ts` juste pour la tester.
+
+**Ajouter un genre de sortie** : `GENRES_SORTIE` et `FICHES` (`core/activities/sorties.ts`), le picto `sortie_<genre>` (`ui/icons.ts`), et au besoin des mots-clés dans `REGLES` (`core/schedule/calendrier.ts`). Rien à faire en 3D : la pancarte reprend le picto. Le genre est enregistré sur la tablette, ne le renomme jamais.
 
 **Faire autre chose pendant une partie d'un créneau** (une phase d'école, un coin du jardin, les cierges) : ce n'est pas une nouvelle activité. Choisis la phase selon l'heure, dans `schoolDay.ts` pour l'école ou dans `targetAt` ailleurs, donne-lui une **ancre différente** (voir `Target.key` dans les pièges), puis choisis sa mise en scène dans la table `STAGES_*`. Complète `MOMENTS` dans le test du groupe.
 
@@ -149,8 +156,10 @@ Un accessoire qui dépend de l'heure ou du mois suit le chemin du cartable (`bac
 
 ## Pièges connus
 
+- **Une sortie n'est pas un créneau** : elle est datée, rangée dans `planning.sorties`, et `validate.ts` la refuse dans un modèle de journée. Passe par `resolveAt` ou `timeline` : `occurrencesOfDay` ne les connaît pas.
+- **L'horloge suit `suivi`, pas `cfg`** (`App.ts`) : les sorties du calendrier s'y ajoutent sans être enregistrées. L'adresse et la clé de Home Assistant ont leur propre entrée du `localStorage`, pour ne jamais partir dans une sauvegarde exportée. Ne les écris ni dans `Config`, ni dans le journal.
 - Un créneau s'écrit `{ t: '20:00', a: 'dents' }`, pas `at` / `activity`.
-- **`Target.key` vaut `activité|ancre`, rien d'autre.** Changer le plan, la phase ou la mise en scène en cours de créneau sans changer l'ancre ne produit rien sur la tablette, alors que tout paraît juste avec `snap=1`. Donne une autre ancre, ou ajoute l'élément à la clé.
+- **`Target.key` vaut `activité|ancre`** (plus l'identifiant de la sortie, pendant une sortie), rien d'autre. Changer le plan, la phase ou la mise en scène en cours de créneau sans changer l'ancre ne produit rien sur la tablette, alors que tout paraît juste avec `snap=1`. Donne une autre ancre, ou ajoute l'élément à la clé.
 - **Un nom d'ancre ou de plan mal écrit ne provoque aucune erreur à l'exécution.** Ancre inconnue : le lapin s'assoit sur le tapis du salon (`anchorOrHome`), et seuls les tests qui couvrent cette activité le voient. Plan inconnu : la caméra ne se place pas (un test de `director-runtime.test.ts` vérifie les plans du registre et ceux d'une semaine du planning par défaut). Contrôle `getState().world.room` et `.shot` (`null` = plan inconnu) ; `.anchor` répète le nom demandé, même faux.
 - Le `plan` du registre est remplacé dans `targetAt` pour le petit-déj, le goûter, le déjeuner hors dimanche, le jardin, l'école, la cantine et les cierges. L'`ancre` l'est aussi pour les quatre derniers. Toute activité de zone `ecole` reçoit l'ancre, le plan et la pièce de sa phase. Si ton changement n'a aucun effet, regarde là.
 - Ce qu'un `enter` ou un `update` change dans le décor, `exit` doit le remettre en place. Il est aussi appelé lors d'un placement direct ou d'un saut d'heure, **mais pas** quand la 3D est reconstruite (03:00, contexte WebGL perdu). Un maillage peut être gardé dans une variable de module, à condition que `enter` le raccroche à la scène reçue dans `rt` et remette son état à zéro.
@@ -167,7 +176,7 @@ Un accessoire qui dépend de l'heure ou du mois suit le chemin du cartable (`bac
 
 Ne t'y fie pas, et ne le présente pas comme existant :
 
-- **Jours fériés et vacances scolaires** : inconnus. Les parents saisissent une période ou « Aujourd'hui pas d'école » dans l'écran parent.
+- **Jours fériés et vacances scolaires** : inconnus, et laissés de côté s'ils viennent du calendrier. Les parents saisissent une période ou « Aujourd'hui pas d'école » dans l'écran parent.
 - **Bain et sieste** : animés, mais absents du planning par défaut, donc invisibles tant que les parents ne les ajoutent pas dans l'onglet Planning. Pour les voir : `&activity=bain` ou `&activity=sieste`.
 - **Chapeau de paille** : dessiné dans `outfits.ts`, jamais activé par la scène. `Target.month` existe mais ne sert à rien. Décor de saison : le sapin du salon, en décembre et jusqu'au 6 janvier, et rien d'autre. Le jardin reste vert en janvier, sans neige ni météo.
 - **`variante`** dans un créneau : conservée, mais ignorée. Le repas en famille du midi dépend du dimanche (`target.dow === 0`).

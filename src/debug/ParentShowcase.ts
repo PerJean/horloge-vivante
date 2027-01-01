@@ -4,6 +4,8 @@
  */
 import { defaultConfig } from '../core/schedule/defaults';
 import type { Config } from '../core/schedule/types';
+import type { EtatCalendrier } from '../app/Calendrier';
+import { sortiesDuCalendrier, type Evenement } from '../core/schedule/calendrier';
 import { formatHHMM } from '../core/time/civil';
 import { buildExport } from '../ui/parent/backup';
 import { previewLabel } from '../ui/parent/format';
@@ -33,6 +35,11 @@ if (q.get('exc') === '1') {
     { from: '2026-12-19', to: '2027-01-03', template: 'vacances', label: 'Vacances de Noël' },
     { from: '2026-10-17', to: '2026-11-01', template: 'vacances', label: 'Toussaint' },
     { from: '2027-02-13', to: '2027-03-01', template: 'vacances', label: 'Vacances d’hiver' },
+  ];
+  config.planning.sorties = [
+    { id: 's1', genre: 'courses', de: '2026-12-12T10:00', a: '2026-12-12T11:30' },
+    { id: 's2', genre: 'docteur', de: '2026-12-16T14:00', a: '2026-12-16T15:00' },
+    { id: 's3', genre: 'vacances', mot: 'La mer', de: '2027-02-13T09:00', a: '2027-02-20T18:00' },
   ];
 }
 const t0 = Date.now() - (3 * 86_400_000 + 4 * 3_600_000 + 12 * 60_000);
@@ -125,6 +132,23 @@ setInterval(() => {
   simText = `Aperçu simulé : ${previewLabel(sim)} (×${previewSpeed})`;
 }, 250);
 
+let cal: EtatCalendrier = { reglages: null, sorties: [], ignores: [], lu: null, erreur: null };
+if (q.get('cal') === '1') {
+  const evt = (titre: string, de: string, a: string, journee = false): Evenement => ({ titre, de: new Date(de), a: new Date(a), journee });
+  cal = {
+    ...cal,
+    reglages: { url: 'https://maison.exemple.fr', cle: 'fausse', calendriers: ['calendar.famille'], tout: false },
+    lu: now(),
+    ...sortiesDuCalendrier([
+      evt('Piscine', '2026-12-16T10:00', '2026-12-16T11:30'),
+      evt('Rdv dentiste', '2026-12-18T17:00', '2026-12-18T18:00'),
+      evt('Réunion', '2026-12-17T09:00', '2026-12-17T10:00'),
+      evt('Vacances de Noël', '2026-12-19T00:00', '2027-01-04T00:00', true),
+      evt('Week-end chez mamie', '2026-12-26T00:00', '2026-12-28T00:00', true),
+    ], false),
+  };
+}
+
 const deps: ParentDeps = {
   getConfig: () => structuredClone(config),
   saveConfig: (c) => {
@@ -170,6 +194,12 @@ const deps: ParentDeps = {
   },
   updateAvailable: () => q.get('update') === '1',
   version: '0.1.0+dev',
+  // ?cal=1 : calendrier déjà relié. Sinon, le formulaire ; la connexion, elle, est réelle.
+  calendrier: {
+    etat: () => cal,
+    enregistrer: async (r) => void (cal = { ...cal, reglages: r }),
+    actualiser: async () => void (cal = { ...cal, lu: now() }),
+  },
   restorePrevious: () => {
     if (!previous) return null;
     const c = previous;
@@ -186,7 +216,7 @@ const gate = q.get('gate');
 function open(): void {
   openParentPanel(app, deps, {
     ...(isParentTab(tabParam) ? { tab: tabParam } : {}),
-    ...(viewParam === 'modeles' || viewParam === 'semaine' || viewParam === 'exceptions' ? { planningView: viewParam as PlanningView } : {}),
+    ...(viewParam === 'modeles' || viewParam === 'semaine' || viewParam === 'sorties' || viewParam === 'exceptions' ? { planningView: viewParam as PlanningView } : {}),
     skipGate: !gate,
     now,
     ...(q.get('idle') ? { idleMs: Number(q.get('idle')) } : {}),

@@ -23,7 +23,7 @@ export class NowBadge {
   }
 
   update(m: BadgeModel, night: boolean): void {
-    const key = `${m.id}|${night ? 1 : 0}`;
+    const key = `${m.id}|${m.mot}|${night ? 1 : 0}`;
     if (key === this.key) return;
     const changed = this.key !== '' && this.key.split('|')[0] !== m.id;
     this.key = key;
