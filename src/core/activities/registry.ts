@@ -100,12 +100,12 @@ const DEFS: ActivityDef[] = [
   },
   {
     id: 'bain', mot: 'Bain', groupe: 'le bain', couleur: '#F4A7B9',
-    zone: 'maison', piece: 'sdb', ancre: 'sdb.bain', plan: 'SDB', tenue: 'keep', fps: 24,
+    zone: 'maison', piece: 'sdb', ancre: 'sdb.bain', plan: 'SDB_BAIN', tenue: 'bain', fps: 24,
     phrase: 'C’est l’heure du bain !', rappel: 'c’est le bain', annonce: true, optionnelle: true, choisissable: true,
   },
   {
     id: 'sieste', mot: 'Sieste', groupe: 'la sieste', couleur: '#6F7FC0',
-    zone: 'maison', piece: 'chambre', ancre: 'ch.dodo', plan: 'CHAMBRE_LIT', tenue: 'keep', fps: 10,
+    zone: 'maison', piece: 'chambre', ancre: 'ch.dodo', plan: 'SIESTE', tenue: 'keep', fps: 20,
     phrase: 'C’est l’heure de la sieste. Chut…', rappel: 'c’est la sieste', annonce: true, optionnelle: true,
     choisissable: true,
   },

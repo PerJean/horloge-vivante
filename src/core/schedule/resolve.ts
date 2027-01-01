@@ -95,13 +95,17 @@ export function slotsInWindow(
   return res;
 }
 
-/** Tenue du lapin à l'instant `now` : la dernière tenue fixée par un créneau (ou son activité). */
+/**
+ * Tenue du lapin à l'instant `now` : la dernière tenue fixée par un créneau (ou son activité).
+ * Le bain fait exception : il ne déshabille que pendant son propre créneau.
+ */
 export function outfitAt(planning: Planning, now: Date): OutfitId {
   const occ = around(planning, now).filter((o) => o.start.getTime() <= now.getTime());
   for (let k = occ.length - 1; k >= 0; k--) {
     const o = occ[k] as Occurrence;
     if (o.slot.tenue) return o.slot.tenue;
     const t = activity(o.activity).tenue;
+    if (t === 'bain' && k < occ.length - 1) continue;
     if (t !== 'keep') return t;
   }
   return 'pyjama';

@@ -18,10 +18,13 @@ const SHOTS = {
   SALON_FAUTEUIL: { center: [4.6, 0.95, -0.95], w: 2.4, h: 1.7, yaw: -10, pitch: 12 },
   SDB: { center: [-4.1, 4.05, -0.5], w: 3.9, h: 2.7, yaw: 14, pitch: 10 },
   SDB_LAVABO: { center: [-5.25, 3.85, -0.9], w: 1.9, h: 1.45, yaw: 30, pitch: 8 },
+  SDB_BAIN: { center: [-3.57, 3.785, -1.4], w: 2.27, h: 1.69, yaw: 6, pitch: 12 },
   CHAMBRE: { center: [1.9, 4.1, -0.4], w: 8.2, h: 2.9, yaw: 0, pitch: 10 },
   CHAMBRE_ARMOIRE: { center: [-0.6, 3.88, -0.9], w: 3.6, h: 2.3, yaw: 4, pitch: 9 },
   CHAMBRE_LIT: { center: [4.2, 3.9, -1.0], w: 3.2, h: 2.3, yaw: 0, pitch: 10 },
   NUIT: { center: [4.25, 3.98, -1.2], w: 2.7, h: 2.1, yaw: 0, pitch: 11 },
+  /** La sieste : son visage, le doudou et toute la fenêtre aux rideaux tirés. */
+  SIESTE: { center: [4.3, 4.12, -1.3], w: 1.75, h: 1.6, yaw: 0, pitch: 12 },
   JARDIN: { center: [10.3, 1.3, 0], w: 8.5, h: 4.6, yaw: -12, pitch: 10 },
   JARDIN_BALANCOIRE: { center: [9.0, 1.2, -1.4], w: 3.0, h: 2.4, yaw: -8, pitch: 6 },
   JARDIN_POTAGER: { center: [12.25, 0.72, 0.1], w: 2.6, h: 1.75, yaw: -6, pitch: 15 },

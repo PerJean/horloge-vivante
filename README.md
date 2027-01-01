@@ -15,6 +15,8 @@ Tout tourne dans le navigateur, hors-ligne, sans compte ni publicité. Le nom du
 - **Toucher l'horloge** : le lapin dit l'heure. **Toucher la bulle** : il dit ce qui vient ensuite.
 - **Écran parent** : appui long de 3 secondes dans le coin en haut à droite, puis une petite multiplication.
   On y modifie le planning de chaque jour, les vacances, la voix, le nom du lapin, et on peut « tester une heure ».
+- **Bain et sieste** : ils ne sont pas dans le planning de départ. Dans l'écran parent, onglet Planning, touchez « Ajouter une activité », choisissez-la et son heure, puis « Enregistrer ».
+- **En hiver** (de novembre à mars), le lapin met son bonnet et son écharpe pour sortir et les retire en rentrant.
 
 Installation sur la tablette et réglages pour garder l'écran allumé : voir [docs/tablette.md](docs/tablette.md).
 

@@ -444,9 +444,9 @@ function courStage(program: ProgramItem[]): Stage {
     enter(rt) {
       grabCast(rt);
       track.clip = null;
-      // Les copains arrivent (ou repartent) eux aussi avec leur cartable.
-      cast.souris?.rig.setOutfit('jour', { backpack: true });
-      cast.renard?.rig.setOutfit('jour', { backpack: true });
+      // Les copains arrivent (ou repartent) eux aussi avec leur cartable (et leur bonnet en hiver).
+      cast.souris?.rig.setOutfit('jour', { backpack: true, winter: cast.souris.rig.getExtras().winter });
+      cast.renard?.rig.setOutfit('jour', { backpack: true, winter: cast.renard.rig.getExtras().winter });
       look(cast.souris, LOOK.lapinCour);
       look(cast.renard, LOOK.lapinCour);
       look(cast.maitresse, LOOK.lapinCour);

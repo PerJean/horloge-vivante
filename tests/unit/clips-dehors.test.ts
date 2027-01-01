@@ -207,5 +207,5 @@ describe('école et église : mises en scène', () => {
       });
       expect(crayon, `${m.iso} crayons rangés`).toBe(false);
     }
-  });
+  }, 30_000); // environ 2 s au repos, mais plus de 5 s sur une machine chargée
 });

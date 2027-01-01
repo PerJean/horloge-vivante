@@ -118,6 +118,19 @@ export function skyAt(planning: Planning, now: Date): SkyState {
   return { phase: (t - t0) / (t1 - t0) < 0.5 ? p0 : p1, ...k };
 }
 
+/**
+ * Pénombre de la sieste : rideaux tirés en plein jour (k = 0 ouverts, 1 fermés). Lumière plus basse et
+ * rosée, comme filtrée par les rideaux. Écrit dans `out` (aucune allocation).
+ */
+export function dimByCurtains(sky: SkyState, k: number, out: SkyState): SkyState {
+  const s = smooth(Math.min(1, Math.max(0, k)));
+  Object.assign(out, sky);
+  out.sunIntensity = sky.sunIntensity * (1 - 0.5 * s);
+  out.hemi = sky.hemi * (1 - 0.36 * s);
+  out.sunColor = lerpColor(sky.sunColor, 0xffb9a8, 0.7 * s);
+  return out;
+}
+
 /** Le lapin dort-il (pour le mode nuit de l'interface) ? */
 export function isSleeping(activityId: string): boolean {
   return activityId === 'dormir';

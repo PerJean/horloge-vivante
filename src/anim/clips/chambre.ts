@@ -1174,6 +1174,361 @@ export const dodo_vers_dos: ClipDef = {
   layers: SLEEP_LAYERS,
 };
 
+// ───────────────────────────── SIESTE (couché, ancre ch.dodo ; en plein jour) ─────────────────────────────
+
+/** Instants (s, dans le clip) que la mise en scène synchronise avec les rideaux et le doudou. */
+export const SIESTE_T = {
+  /** sieste_installe : les rideaux se ferment ; la patte prend le doudou et le ramène contre la joue. */
+  fermeFrom: 0.6,
+  fermeTo: 2.8,
+  prendFrom: 5.9,
+  prendTo: 6.9,
+  /** … et la couette remonte sur lui quand il s'enfonce dans l'oreiller. */
+  bordeFrom: 9,
+  bordeTo: 10.8,
+  /** sieste_dort : il roule sur le côté (le doudou passe entre ses bras), puis revient sur le dos. */
+  coteFrom: 16,
+  coteTo: 19.4,
+  dosFrom: 44,
+  dosTo: 47.4,
+  /** sieste_reveille : il repose le doudou à côté de lui, puis les rideaux s'ouvrent quand il s'étire. */
+  poseFrom: 3.5,
+  poseTo: 4.7,
+  ouvreFrom: 5.5,
+  ouvreTo: 7.7,
+  ahh: 7.9,
+} as const;
+
+/**
+ * Doudou pendant la sieste (repère du buste ; mêmes angles que Euler XYZ) : debout contre sa joue quand il
+ * est sur le dos, entre ses deux bras quand il est sur le côté ; son petit visage est toujours vers nous.
+ */
+export const DOUDOU_JOUE = { pos: [0.355, 0.11, 0.259] as V3, rot: [0.68, -0.25, 0.3] as V3 };
+export const DOUDOU_BRAS = { pos: [0.175, 0.123, 0.419] as V3, rot: [0.843, -0.577, 0.771] as V3 };
+
+/** La posture couchée, sans son visage endormi : ici les expressions viennent des clips. */
+const sansVisage = ({ face: _, ...corps }: Pose): Pose => corps;
+/** Oreilles plus étalées que la nuit : elles ne rentrent ni dans la tête de lit, ni dans l'appui de la fenêtre. */
+const COUCHE: Pose = pose(sansVisage(POSES.lieBack), { earL1: { r: [0.3, 0, -0.38] }, earR1: { r: [0.27, 0, 0.37] } });
+
+/**
+ * La sieste se passe toute sur l'ancre ch.dodo (couché, root incliné de −1,0), mais il se redresse pour
+ * bâiller et s'assoit pour s'étirer. Le bassin fait donc une partie `f` du chemin vers l'assise de
+ * ch.lit_assis (réglé numériquement : à f = 1 on retombe sur la même place, à 1 cm près).
+ */
+const redresse = (f: number): Pose => ({ hips: { r: [0.85 * f, 0, 0], p: [0, 0.439 * f, 0.037 * f] } });
+/** Une pose pensée pour le lit assis (base sitBed), reportée sur l'ancre couchée. */
+const assisSieste = (p: Pose): Pose => pose(POSES.sitBed, redresse(1), p);
+
+/** Sur le dos, tête penchée sur le doudou que le bras gauche serre ; patte droite sur le ventre. */
+const SIESTE_DOS: Pose = pose(COUCHE, {
+  head: { r: [0, 0.05, -0.16] },
+  armL: { r: [-0.53, -0.09, 0.22], p: [0.04, -0.04, 0.05] },
+  forearmL: { r: [0.55, 0, 0.01] },
+  armR: { r: [-0.47, 0.29, 0.12], p: [0.04, -0.04, 0.06] },
+  forearmR: { r: [0.55, 0, -0.03] },
+});
+
+/** Roulé sur le côté gauche, le doudou entre les bras, la joue sur l'oreiller, le visage vers nous. */
+const sieste_cote_corps: Pose = {
+  hips: { r: [0, 0.7, 0], p: [-0.05, 0, 0] },
+  chest: { r: [0.06, 0, 0] },
+  neck: { r: [0, -0.22, 0] },
+  head: { r: [0.02, -0.34, -0.2] },
+  legL: { r: [-0.5, 0, 0.1] },
+  legR: { r: [-0.4, 0, -0.04] },
+  // L'oreille du dessus retombe sur l'oreiller (toute droite, elle traverserait l'appui de la fenêtre).
+  earR1: { r: [0.42, 0, 0.1] },
+  earR2: { r: [0.2, 0, 0] },
+  // La patte du dessous tient le doudou debout devant lui.
+  armL: { r: [-0.56, 0.02, -0.2], p: [-0.03, -0.02, 0.17] },
+  forearmL: { r: [0.62, 0, 0] },
+};
+const SIESTE_COTE: Pose = pose(COUCHE, sieste_cote_corps, {
+  armR: { r: [-0.34, -0.07, 0.74], p: [0.13, -0.08, 0.16] },
+  forearmR: { r: [0.61, 0, 0] },
+});
+/** Le même, la patte droite à la bouche : il la suce en dormant. */
+const SIESTE_SUCE: Pose = pose(COUCHE, sieste_cote_corps, {
+  armR: { r: [-0.32, 0.32, 0.27], p: [0, -0.01, 0.01] },
+  forearmR: { r: [0.16, 0, 0] },
+});
+
+/** Calé contre l'oreiller (pas encore couché), pattes sur la couette. */
+const SIESTE_CALE: Pose = pose(COUCHE, redresse(0.35), {
+  head: { r: [-0.08, -0.1, -0.06] },
+  earR1: { r: [0.15, 0, 0] },
+  earR2: { r: [0.2, 0, 0] },
+});
+/** Un œil qu'on frotte du poing droit, tête penchée dessus. */
+const SIESTE_FROTTE: Pose = pose(SIESTE_CALE, earsDroop, {
+  head: { r: [0.08, 0.1, 0.16] },
+  armR: { r: [-0.74, -0.24, 0.38], p: [0.06, 0.05, 0.1] },
+  forearmR: { r: [0.56, 0, 0.01] },
+});
+/** Grand bâillement : le museau en l'air, une patte devant la bouche, l'autre bras qui s'étire. */
+const SIESTE_BAILLE: Pose = pose(SIESTE_CALE, {
+  chest: { r: [-0.1, 0, 0] },
+  head: { r: [-0.2, 0.1, 0.08] },
+  armL: { r: [0.5, 0, 1.75], p: [0.02, 0.03, 0.04] },
+  forearmL: { r: [0.45, 0, 0.35] },
+  armR: { r: [-0.21, -0.02, 0.63], p: [0.04, -0.01, 0.04] },
+  forearmR: { r: [0.23, 0, 0.07] },
+  earL1: { r: [0.05, 0, -0.62] },
+  earR1: { r: [0.25, 0, 0.28] },
+});
+/** La patte gauche se pose sur le doudou, le regard aussi. */
+const SIESTE_PREND: Pose = pose(SIESTE_CALE, {
+  chest: { r: [0.02, 0.12, 0] },
+  head: { r: [0.1, 0.5, -0.1] },
+  armL: { r: [0, 0.06, 0.15], p: [0.01, -0.01, 0.02] },
+  forearmL: { r: [0.09, 0, 0.01] },
+  // Curieux : l'oreille de ce côté se dresse.
+  earL1: { r: [0.87, 0, 0.57] },
+  earL2: { r: [0.2, 0, 0] },
+});
+/** Gros câlin : le doudou contre la joue, les deux pattes autour. */
+const SIESTE_CALIN: Pose = pose(SIESTE_DOS, redresse(0.35), {
+  chest: { r: [0.02, 0.06, -0.03] },
+  head: { r: [-0.04, 0.1, -0.14] },
+  armR: { r: [-0.15, 0.1, 0.35], p: [0.02, 0.01, 0.02] },
+  earL1: { r: [0.3, 0, -0.2] },
+});
+
+/** Paupières lourdes : ouverture (0 fermées → 1 ouvertes), écrite sans allocation. */
+const paupieres = (ctx: DriveContext, o: number): void => {
+  ctx.eyeOpenness = o;
+  ctx.pose.setFace(o < 0.14 ? 'closed' : 'open', null);
+};
+
+/**
+ * Il s'installe : grand bâillement (les rideaux se ferment), il se frotte un œil, attrape son doudou, lui
+ * fait un gros câlin, s'enfonce dans l'oreiller et s'endort.
+ */
+export const sieste_installe: ClipDef = {
+  name: 'sieste_installe',
+  duration: 12,
+  loop: false,
+  keys: [
+    { t: 0, pose: SIESTE_CALE },
+    { t: 0.5, pose: pose(SIESTE_CALE, { chest: { r: [0.05, 0, 0] }, head: { r: [0.1, 0, 0] } }) },
+    { t: 1.4, pose: SIESTE_BAILLE, ease: 'inOutCubic' },
+    { t: 2.5, pose: pose(SIESTE_BAILLE, { head: { r: [-0.05, 0, -0.1] }, armL: { r: [0, 0, 0.1] } }) },
+    { t: 3.3, pose: SIESTE_FROTTE, ease: 'inOutCubic' },
+    { t: 4.9, pose: pose(SIESTE_FROTTE, { head: { r: [0.02, 0, 0.06] } }) },
+    { t: 5.7, pose: SIESTE_PREND, ease: 'inOutCubic' },
+    { t: 6.0, pose: SIESTE_PREND },
+    { t: 6.9, pose: SIESTE_CALIN, ease: 'inOutCubic' },
+    { t: 8.6, pose: pose(SIESTE_CALIN, { head: { r: [0.03, 0, -0.04] } }) },
+    { t: 10.8, pose: SIESTE_DOS, ease: 'inOutSine' },
+    { t: 12, pose: SIESTE_DOS },
+  ],
+  osc: [
+    // Petits ronds du poing sur l'œil.
+    { joint: 'armR', ch: 'r', axis: 2, amp: -0.13, freq: 2.2, from: 3.3, to: 4.9, fade: 0.2 },
+    { joint: 'armR', ch: 'r', axis: 0, amp: 0.09, freq: 2.2, phase: Math.PI / 2, from: 3.3, to: 4.9, fade: 0.2 },
+    { joint: 'head', ch: 'r', axis: 2, amp: 0.04, freq: 1.1, from: 3.3, to: 4.9, fade: 0.2 },
+    // Il berce son doudou.
+    { joint: 'chest', ch: 'r', axis: 2, amp: 0.07, freq: 0.9, from: 6.9, to: 9.1, fade: 0.3 },
+    { joint: 'head', ch: 'r', axis: 2, amp: 0.05, freq: 0.9, phase: 0.5, from: 6.9, to: 9.1, fade: 0.3 },
+  ],
+  faceKeys: [
+    { t: 0, eyes: 'open', mouth: 'smile' },
+    { t: 0.7, mouth: 'o' },
+    { t: 1.1, eyes: 'closed', mouth: 'yawn' },
+    { t: 2.6, mouth: 'o' },
+    { t: 3.0, mouth: 'neutral' },
+    { t: 5.2, eyes: 'open', mouth: 'smile' },
+    { t: 6.7, eyes: 'happy', mouth: 'smile' },
+  ],
+  events: [
+    { t: 2.6, name: 'oreilles' },
+    { t: 6.8, name: 'joie' },
+  ],
+  exitAt: [12],
+  layers: { breath: 'awake', sway: false, look: false, ears: 0.5 },
+  drive(ctx) {
+    const t = ctx.t;
+    // Les yeux piquent dès le début, puis se ferment pour de bon après le câlin.
+    if (t < 1.05) paupieres(ctx, 0.85 - 0.2 * smooth(0, 0.9, t));
+    else if (t < 2.7) paupieres(ctx, 0);
+    else if (t < 3.15) paupieres(ctx, 0.65);
+    else if (t < 5.1) paupieres(ctx, 0);
+    else if (t >= 8.7) paupieres(ctx, t < 9.6 ? 0.8 - 0.15 * smooth(8.7, 9.3, t) - 0.65 * smooth(9.35, 9.6, t) : 0);
+  },
+};
+
+/**
+ * Il dort : sur le dos contre son doudou (une oreille remue, il sourit), roule sur le côté en le serrant,
+ * suce sa patte, puis revient sur le dos. Une boucle d'une minute, très calme.
+ */
+export const sieste_dort: ClipDef = {
+  name: 'sieste_dort',
+  duration: 62,
+  loop: true,
+  keys: [
+    { t: 0, pose: SIESTE_DOS },
+    { t: 5, pose: pose(SIESTE_DOS, { head: { r: [0.02, 0.04, 0.05] } }) },
+    { t: 9, pose: pose(SIESTE_DOS, { head: { r: [-0.01, 0.06, -0.05] } }) },
+    { t: 13, pose: SIESTE_DOS },
+    // Un soupir, puis il roule doucement sur le côté.
+    { t: 14.6, pose: pose(SIESTE_DOS, { chest: { r: [-0.07, 0, 0] }, body: { s: [1.03, 1.03, 1.03] }, head: { r: [0, 0, 0.05] }, earL1: { r: [0.12, 0, -0.15] } }) },
+    { t: SIESTE_T.coteFrom, pose: SIESTE_DOS },
+    { t: SIESTE_T.coteTo, pose: SIESTE_COTE, ease: 'inOutSine' },
+    { t: 21.5, pose: SIESTE_COTE },
+    // La patte vient à la bouche.
+    { t: 23, pose: SIESTE_SUCE, ease: 'inOutSine' },
+    { t: 30, pose: pose(SIESTE_SUCE, { head: { r: [0.02, 0.02, 0.03] } }) },
+    { t: 36, pose: SIESTE_SUCE },
+    { t: 37.6, pose: SIESTE_COTE, ease: 'inOutSine' },
+    { t: 41, pose: pose(SIESTE_COTE, { head: { r: [0.02, 0.03, -0.03] } }) },
+    { t: SIESTE_T.dosFrom, pose: SIESTE_COTE },
+    { t: SIESTE_T.dosTo, pose: SIESTE_DOS, ease: 'inOutSine' },
+    // Il serre son doudou un peu plus fort.
+    { t: 52, pose: SIESTE_DOS },
+    { t: 53.4, pose: pose(SIESTE_DOS, { chest: { r: [0.03, 0.06, -0.04] }, head: { r: [0.02, 0.06, -0.08] }, armR: { r: [-0.1, 0.05, 0.2] } }) },
+    { t: 56, pose: pose(SIESTE_DOS, { chest: { r: [0.03, 0.06, -0.04] }, head: { r: [0.02, 0.06, -0.08] }, armR: { r: [-0.1, 0.05, 0.2] } }) },
+    { t: 58, pose: SIESTE_DOS },
+  ],
+  osc: [
+    // Une oreille remue (rêve).
+    { joint: 'earL2', ch: 'r', axis: 0, amp: 0.26, freq: 2.5, from: 3.0, to: 4.4, fade: 0.25 },
+    { joint: 'earR1', ch: 'r', axis: 2, amp: 0.1, freq: 2.2, from: 11.0, to: 12.2, fade: 0.3 },
+    { joint: 'earL2', ch: 'r', axis: 0, amp: 0.26, freq: 2.5, from: 39, to: 40.4, fade: 0.25 },
+    { joint: 'earR1', ch: 'r', axis: 2, amp: 0.1, freq: 2.2, from: 49, to: 50.2, fade: 0.3 },
+    // Il tète sa patte : par petites séries.
+    { joint: 'head', ch: 'r', axis: 0, amp: 0.03, freq: 1.7, from: 23.4, to: 27, fade: 0.3 },
+    { joint: 'forearmR', ch: 'r', axis: 0, amp: 0.05, freq: 1.7, from: 23.4, to: 27, fade: 0.3 },
+    { joint: 'head', ch: 'r', axis: 0, amp: 0.03, freq: 1.7, from: 30.5, to: 34, fade: 0.3 },
+    { joint: 'forearmR', ch: 'r', axis: 0, amp: 0.05, freq: 1.7, from: 30.5, to: 34, fade: 0.3 },
+  ],
+  faceKeys: [
+    { t: 0, eyes: 'closed', mouth: 'smile' },
+    { t: 6.5, eyes: 'happy', mouth: 'smile' },
+    { t: 9, eyes: 'closed', mouth: 'smile' },
+    { t: 13.4, mouth: 'o' },
+    { t: 15.6, mouth: 'smile' },
+    { t: 22.6, mouth: 'neutral' },
+    { t: 37, mouth: 'smile' },
+    { t: 40.6, eyes: 'happy', mouth: 'smile' },
+    { t: 43, eyes: 'closed', mouth: 'smile' },
+    { t: 53.4, eyes: 'happy', mouth: 'smile' },
+    { t: 56, eyes: 'closed', mouth: 'smile' },
+  ],
+  exitAt: [0, 10, 20, 30, 42, 50, 58],
+  layers: SLEEP_LAYERS,
+};
+
+/** Réveillé, calé contre l'oreiller (plus haut qu'à l'endormissement), oreilles dressées. */
+const SIESTE_EVEILLE: Pose = pose(COUCHE, redresse(0.5), {
+  head: { r: [-0.2, -0.1, -0.06] },
+  earL1: { r: [0.45, 0, 0.83] },
+  earR1: { r: [0.5, 0, -0.82] },
+  earL2: { r: [0.3, 0, 0] },
+  earR2: { r: [0.1, 0, 0] },
+});
+
+/** Étirement du réveil : les bras en V, bien visibles de chaque côté de la tête. */
+const SIESTE_ETIRE: Pose = pose(STRETCH_UP, {
+  armL: { r: [0, 0, -0.75], p: [0.03, 0, 0] },
+  armR: { r: [0, 0, 0.75], p: [-0.03, 0, 0] },
+  // Tête moins en arrière, oreilles plus en avant : elles restent devant les rideaux.
+  head: { r: [0.1, 0, 0] },
+  earL1: { r: [0.68, 0, 0], p: [0, 0, 0.06] },
+  earR1: { r: [0.65, 0, 0], p: [0, 0, 0.06] },
+});
+
+/**
+ * Fin de la sieste : une oreille frémit, il cligne des yeux, s'assoit en reposant son doudou à côté de lui,
+ * se ramasse puis s'étire tout en haut en bâillant (les rideaux s'ouvrent), « ahhh », et sourit, les pattes
+ * sur les joues. Il se recale contre l'oreiller : c'est le metteur en scène qui le fera se lever.
+ */
+export const sieste_reveille: ClipDef = {
+  name: 'sieste_reveille',
+  duration: 13,
+  loop: false,
+  keys: [
+    { t: 0, pose: SIESTE_DOS },
+    { t: 1.0, pose: pose(SIESTE_DOS, { head: { r: [-0.02, -0.08, 0.1] } }) },
+    { t: 2.0, pose: pose(SIESTE_DOS, { head: { r: [-0.06, -0.05, 0.14] } }) },
+    // Les oreilles se redressent quand il ouvre les yeux pour de bon.
+    { t: 3.3, pose: pose(SIESTE_DOS, { head: { r: [-0.08, -0.02, 0.12] }, earL1: { r: [0.55, 0, 0.1] }, earR1: { r: [0.4, 0, 0] } }) },
+    // Il s'assoit ; la patte gauche accompagne le doudou à sa place.
+    { t: 4.5, pose: assisSieste({ chest: { r: [0.06, 0.12, 0] }, head: { r: [0.1, 0.3, -0.06] }, armL: { r: [0.35, 0, 0.5] }, forearmL: { r: [0.2, 0, 0] } }), ease: 'inOutCubic' },
+    { t: 5.2, pose: assisSieste(pose(earsDroop, { chest: { r: [0.14, 0, 0] }, head: { r: [0.14, 0, 0] }, body: { s: [1.04, 0.95, 1.04] }, armL: { r: [-0.4, 0, -0.1] }, armR: { r: [-0.4, 0, 0.1] }, forearmL: { r: [-0.6, 0, 0] }, forearmR: { r: [-0.6, 0, 0] } })) },
+    { t: 6.0, pose: assisSieste(SIESTE_ETIRE), ease: 'outBack' },
+    { t: 7.3, pose: assisSieste(pose(SIESTE_ETIRE, { chest: { r: [-0.04, 0, 0.05] }, head: { r: [-0.04, 0, 0.06] } })) },
+    { t: SIESTE_T.ahh, pose: assisSieste(pose(earsUp, { armL: { r: [0.1, 0, 1.0] }, armR: { r: [0.1, 0, -1.0] }, head: { r: [-0.05, 0, 0.1] } })), ease: 'inOutCubic' },
+    { t: 8.7, pose: assisSieste(pose(cheeksBed, earsUp, { head: { r: [-0.06, 0, 0.12] } })), ease: 'outBack' },
+    { t: 11, pose: assisSieste(pose(cheeksBed, earsUp, { head: { r: [-0.06, 0, -0.12] } })) },
+    { t: 12.4, pose: SIESTE_EVEILLE, ease: 'inOutCubic' },
+    { t: 13, pose: SIESTE_EVEILLE },
+  ],
+  osc: [
+    { joint: 'earL2', ch: 'r', axis: 0, amp: 0.3, freq: 2.8, from: 0.2, to: 1.2, fade: 0.2 },
+    // Tremblote d'effort tout en haut.
+    { joint: 'armL', ch: 'r', axis: 2, amp: 0.05, freq: 7, from: 6.05, to: 7.3, fade: 0.15 },
+    { joint: 'armR', ch: 'r', axis: 2, amp: -0.05, freq: 7, from: 6.05, to: 7.3, fade: 0.15 },
+    { joint: 'chest', ch: 'r', axis: 2, amp: 0.025, freq: 3.5, from: 6.05, to: 7.3, fade: 0.15 },
+    // Content, il dodeline.
+    { joint: 'head', ch: 'r', axis: 2, amp: 0.13, freq: 0.9, from: 8.7, to: 11, fade: 0.25 },
+    { joint: 'chest', ch: 'r', axis: 2, amp: 0.05, freq: 0.9, from: 8.7, to: 11, fade: 0.25 },
+  ],
+  faceKeys: [
+    { t: 0, eyes: 'closed', mouth: 'smile' },
+    { t: 3.4, eyes: 'open', mouth: 'smile' },
+    { t: 5.0, eyes: 'closed', mouth: 'o' },
+    { t: 5.8, mouth: 'yawn' },
+    { t: 7.5, eyes: 'happy', mouth: 'open' },
+    { t: 11.2, eyes: 'open', mouth: 'smile' },
+  ],
+  events: [
+    { t: 6.0, name: 'oreilles' },
+    { t: SIESTE_T.ahh, name: 'joie' },
+    { t: 9.4, name: 'joie' },
+  ],
+  exitAt: [13],
+  layers: { breath: 'awake', sway: false, look: false, ears: 0.6 },
+  drive(ctx) {
+    const t = ctx.t;
+    // Trois essais avant d'ouvrir les yeux pour de bon.
+    if (t < 1.3 || t >= 4.9) return;
+    const essai = 0.65 * (smooth(1.3, 1.45, t) - smooth(1.8, 1.95, t)) + 0.85 * (smooth(2.35, 2.5, t) - smooth(2.9, 3.05, t));
+    paupieres(ctx, essai + smooth(3.35, 3.55, t));
+  },
+};
+
+/** Bien réveillé, encore au lit : il regarde son doudou, lui tapote la tête, nous sourit, gigote. */
+export const sieste_eveille: ClipDef = {
+  name: 'sieste_eveille',
+  duration: 12,
+  loop: true,
+  keys: [
+    { t: 0, pose: SIESTE_EVEILLE },
+    { t: 1.4, pose: pose(SIESTE_EVEILLE, { chest: { r: [0, 0.1, 0] }, head: { r: [0.16, 0.5, -0.06] }, armL: { r: [0.1, 0, 0.25] } }) },
+    { t: 3.4, pose: pose(SIESTE_EVEILLE, { chest: { r: [0, 0.1, 0] }, head: { r: [0.18, 0.5, 0.04] }, armL: { r: [0.1, 0, 0.25] } }) },
+    { t: 4.6, pose: pose(SIESTE_EVEILLE, { head: { r: [0, 0, 0.16] } }) },
+    { t: 7.2, pose: pose(SIESTE_EVEILLE, { head: { r: [0, 0, -0.12] } }) },
+    { t: 8.6, pose: pose(SIESTE_EVEILLE, { head: { r: [-0.12, -0.35, 0.04] }, chest: { r: [0, -0.06, 0] }, earR1: { r: [0.5, 0, 0] } }) },
+    { t: 10.4, pose: pose(SIESTE_EVEILLE, { head: { r: [-0.12, -0.38, 0.08] }, chest: { r: [0, -0.06, 0] }, earR1: { r: [0.5, 0, 0] } }) },
+    { t: 11.6, pose: SIESTE_EVEILLE },
+  ],
+  osc: [
+    // Petites tapes sur le doudou.
+    { joint: 'forearmL', ch: 'r', axis: 0, amp: 0.16, freq: 2, from: 1.6, to: 3.2, fade: 0.2 },
+    // Il gigote de bonne humeur.
+    { joint: 'chest', ch: 'r', axis: 2, amp: 0.06, freq: 1.6, from: 4.8, to: 7, fade: 0.3 },
+  ],
+  faceKeys: [
+    { t: 0, eyes: 'open', mouth: 'smile' },
+    { t: 4.6, eyes: 'happy', mouth: 'open' },
+    { t: 7.2, eyes: 'open', mouth: 'smile' },
+  ],
+  events: [{ t: 4.7, name: 'joie' }],
+  exitAt: [0, 4, 8],
+  layers: { breath: 'awake', sway: false, look: false },
+};
+
 export const CLIPS_CHAMBRE: Record<string, ClipDef> = {
   reveil_sonne,
   frotte_yeux,
@@ -1199,4 +1554,8 @@ export const CLIPS_CHAMBRE: Record<string, ClipDef> = {
   dodo_vers_cote,
   dodo_cote,
   dodo_vers_dos,
+  sieste_installe,
+  sieste_dort,
+  sieste_reveille,
+  sieste_eveille,
 };

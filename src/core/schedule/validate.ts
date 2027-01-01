@@ -1,5 +1,5 @@
 import { isActivityId } from '../activities/registry';
-import { OUTFIT_IDS } from '../activities/types';
+import { SLOT_OUTFIT_IDS } from '../activities/types';
 import { minutesOf, parseHHMM } from '../time/civil';
 import { defaultConfig } from './defaults';
 import type { Config, Planning, Slot, Template } from './types';
@@ -44,7 +44,7 @@ function parseSlot(x: unknown): Slot | null {
   const s: Slot = { t: x.t, a: x.a };
   if (typeof x.annonce === 'boolean') s.annonce = x.annonce;
   if (typeof x.rappel === 'boolean') s.rappel = x.rappel;
-  if (typeof x.tenue === 'string' && (OUTFIT_IDS as readonly string[]).includes(x.tenue))
+  if (typeof x.tenue === 'string' && (SLOT_OUTFIT_IDS as readonly string[]).includes(x.tenue))
     s.tenue = x.tenue as Slot['tenue'];
   if (typeof x.variante === 'string') s.variante = x.variante;
   return s;

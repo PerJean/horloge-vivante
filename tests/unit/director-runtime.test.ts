@@ -3,14 +3,19 @@ import { describe, expect, it } from 'vitest';
 import { Animator } from '../../src/anim/Animator';
 import { Hopper } from '../../src/anim/Hopper';
 import { createBunny } from '../../src/characters/rig';
-import { ANCHOR_DEFS, P_ECOLE, P_EGLISE, type AnchorDef } from '../../src/core/nav/layout';
+import { activity } from '../../src/core/activities/registry';
+import { ACTIVITY_IDS } from '../../src/core/activities/types';
+import { ANCHOR_DEFS, P_ECOLE, P_EGLISE, roomAt, type AnchorDef } from '../../src/core/nav/layout';
 import { defaultPlanning } from '../../src/core/schedule/defaults';
 import { resolveAt } from '../../src/core/schedule/resolve';
 import { CameraRig } from '../../src/scene/CameraRig';
 import { Director, type AnchorInfo } from '../../src/scene/Director';
 import { createFx } from '../../src/scene/fx/Fx';
 import { createHouse } from '../../src/scene/house/House';
+import { BAIGNOIRE } from '../../src/scene/house/rooms/sdb';
+import { HOUSE_SHOTS } from '../../src/scene/house/shots';
 import { targetAt } from '../../src/scene/staging';
+import { CHURCH_SHOTS_LOCAL, PATH_SHOTS, SCHOOL_SHOTS_LOCAL } from '../../src/scene/village/layout';
 
 /** Monde minimal sous Node (sans renderer) : maison, lapin, metteur en scène. */
 function setup() {
@@ -28,7 +33,7 @@ function setup() {
   for (const [id, d] of Object.entries(ANCHOR_DEFS) as [string, AnchorDef][]) {
     anchors.set(id, {
       id, pos: d.pos, rotY: d.rotY, rotX: d.rotX ?? 0, room: d.room, posture: d.posture,
-      standPos: d.approaches[0]?.standPos ?? d.pos, parent: d.parent, nav: true,
+      standPos: d.approaches[0]?.standPos ?? d.pos, parent: d.parent, leap: d.leap, nav: true,
     });
   }
   const director = new Director({
@@ -128,6 +133,82 @@ describe('metteur en scène', () => {
     expect(house.props.get('bol')?.visible).toBe(false);
   });
 
+  it('en hiver, met son bonnet avant de sortir au jardin et le retire une fois rentré', () => {
+    const { director, rig } = setup();
+    director.setTarget(at('2027-01-13T12:30:00'), { snap: true });
+    expect(director.state().winter).toBe(false);
+    const nu: string[] = [];
+    const couvert: string[] = [];
+    const surveille = () => {
+      const p = rig.root.getWorldPosition(new THREE.Vector3()); // sur la balançoire, la position est relative au siège
+      const ou = p.toArray().map((v) => v.toFixed(1)).join(',');
+      const room = roomAt([p.x, p.y, p.z]);
+      if (room === 'jardin' && !director.state().winter) nu.push(ou);
+      if (room === 'cuisine' && director.state().winter) couvert.push(ou);
+      return !director.busy;
+    };
+    director.setTarget(at('2027-01-13T13:00:00'), { remainingMs: 3 * 3600_000 });
+    expect(run(director, 90, surveille)).toBeLessThan(60);
+    expect(director.state()).toMatchObject({ room: 'jardin', winter: true });
+    director.setTarget(at('2027-01-13T16:30:00'), { remainingMs: 30 * 60_000 });
+    run(director, 90, surveille);
+    expect(director.state()).toMatchObject({ anchor: 'cui.chaise', winter: false });
+    expect(nu).toEqual([]);
+    expect(couvert).toEqual([]);
+  });
+
+  it('se baigne sans ses habits et les remet en sortant', () => {
+    const planning = defaultPlanning();
+    const slots = planning.templates.ecole!.slots;
+    slots.splice(slots.findIndex((s) => s.t === '18:00'), 1, { t: '18:00', a: 'bain' }, { t: '18:30', a: 'lire' });
+    const cible = (iso: string) => targetAt(planning, resolveAt(planning, new Date(iso)), new Date(iso));
+    const { director, rig } = setup();
+    director.setTarget(cible('2027-01-11T17:30:00'), { snap: true });
+    director.setTarget(cible('2027-01-11T18:00:00'), { remainingMs: 30 * 60_000 });
+    run(director, 90, () => !director.busy);
+    expect(director.state()).toMatchObject({ activity: 'bain', anchor: 'sdb.bain', outfit: 'bain' });
+    expect(rig.root.getObjectByName('tenue:corps')?.visible).toBe(false);
+    director.setTarget(cible('2027-01-11T18:30:00'), { remainingMs: 30 * 60_000 });
+    run(director, 90, () => !director.busy);
+    expect(director.state()).toMatchObject({ activity: 'lire', outfit: 'jour' });
+    expect(rig.root.getObjectByName('tenue:corps')?.visible).toBe(true);
+  });
+
+  it('enjambe le bord de la baignoire sans passer au travers', () => {
+    const { director, rig } = setup();
+    const bain = { ...at('2027-01-11T17:30:00'), key: 'bain|sdb.bain', activity: 'bain', room: 'sdb', anchor: 'sdb.bain', outfit: 'bain' } as const;
+    const avant = BAIGNOIRE.z + BAIGNOIRE.pz; // paroi côté caméra
+    const bord = 2.8 + BAIGNOIRE.bord;
+    const pied = new THREE.Vector3();
+    let sauts = 0;
+    const suivre = () => {
+      rig.root.updateWorldMatrix(true, true);
+      const r = rig.root.position;
+      // Au moment où le milieu du corps franchit la paroi, les pieds sont au-dessus du bord.
+      if (r.y > 2.79 && Math.abs(r.x - BAIGNOIRE.x) < 0.3 && Math.abs(r.z - avant) < 0.05) {
+        sauts++;
+        for (const f of [rig.joints.footL, rig.joints.footR]) expect(f.getWorldPosition(pied).y).toBeGreaterThan(bord);
+      }
+      return !director.busy;
+    };
+    director.setTarget(at('2027-01-11T20:05:00'), { snap: true });
+    director.setTarget(bain, { remainingMs: 30 * 60_000 });
+    run(director, 60, suivre);
+    expect(director.state().anchor).toBe('sdb.bain');
+    const entree = sauts;
+    director.setTarget(at('2027-01-11T20:05:00'), { remainingMs: 15 * 60_000 });
+    run(director, 60, suivre);
+    expect(entree).toBeGreaterThan(0);
+    expect(sauts).toBeGreaterThan(entree);
+  });
+
+  it('pendant la sieste, le toucher ne le réveille pas', () => {
+    const { director } = setup();
+    director.setTarget({ ...at('2027-01-13T13:30:00'), key: 'sieste|ch.dodo', activity: 'sieste', zone: 'maison', room: 'chambre', anchor: 'ch.dodo', winter: false }, { snap: true });
+    expect(director.react()).toBe(true);
+    expect(director.state().clip).not.toContain('laugh');
+  });
+
   it('réagit au toucher seulement quand il ne se déplace pas', () => {
     const { director } = setup();
     director.setTarget(at('2027-01-11T17:30:00'), { snap: true });
@@ -189,6 +270,30 @@ describe('cible du lapin', () => {
     expect(at('2027-01-13T12:15:00').shot).toBe('CUISINE_SEUL'); // mercredi midi
     expect(at('2027-01-17T12:15:00').shot).toBe('CUISINE_TABLE'); // dimanche midi
     expect(at('2027-01-11T19:15:00').shot).toBe('CUISINE_TABLE'); // dîner
+  });
+
+  it('bonnet dehors, de novembre à mars seulement', () => {
+    expect(at('2027-01-13T13:30:00')).toMatchObject({ winter: true, cold: true }); // jardin
+    expect(at('2027-01-13T12:15:00')).toMatchObject({ winter: false, cold: true }); // à table
+    expect(at('2027-01-11T10:05:00')).toMatchObject({ anchor: 'eco.cour', winter: true }); // récré
+    expect(at('2027-01-11T09:00:00').winter).toBe(false); // en classe
+    expect(at('2027-01-17T09:45:00').winter).toBe(false); // dans l'église
+    for (const [jour, hiver] of [['2026-10-28', false], ['2026-11-04', true], ['2027-03-31', true], ['2027-04-07', false], ['2027-07-14', false]] as const) {
+      expect(at(`${jour}T14:00:00`), jour).toMatchObject({ activity: 'jouer_dehors', winter: hiver });
+    }
+  });
+
+  it('ne nomme que des plans de caméra qui existent', () => {
+    const plans = new Set(Object.keys({ ...HOUSE_SHOTS, ...SCHOOL_SHOTS_LOCAL, ...CHURCH_SHOTS_LOCAL, ...PATH_SHOTS }));
+    const inconnus = new Set<string>();
+    for (const id of ACTIVITY_IDS) if (!plans.has(activity(id).plan)) inconnus.add(`${id} : ${activity(id).plan}`);
+    // Et ceux que choisit la mise en scène, sur une semaine entière.
+    for (let m = 0; m < 7 * 24 * 60; m += 5) {
+      const now = new Date(2027, 0, 11, 0, m);
+      const t = targetAt(planning, resolveAt(planning, now), now);
+      if (!plans.has(t.shot)) inconnus.add(`${t.key} : ${t.shot}`);
+    }
+    expect([...inconnus]).toEqual([]);
   });
 
   it('a une clé stable pendant un créneau', () => {

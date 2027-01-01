@@ -48,6 +48,8 @@ export const PROP_HOMES: Readonly<Record<string, PropHome>> = {
   brosse_a_dents: { place: 'place_tablette', pos: [0.012, 0.15, -0.255], rot: [0.0, 0, 0.18], visible: true },
   dentifrice: { place: 'place_tablette', pos: [0.0, 0.035, 0.2], rot: [0, Math.PI / 2, 0], visible: true },
   serviette: { place: 'place_crochet', pos: [0, 0.0, 0.0], visible: true },
+  eponge: { place: 'place_eponge', rot: [0, 0.25, 0], visible: true },
+  douchette: { place: 'place_douchette', rot: [0.5, 0, -Math.PI / 2 - 0.12], visible: true },
   // Cuisine : posés sur la table devant la chaise du lapin, mais rangés (cachés) tant qu'on ne mange pas
   bol: { place: 'place_table', pos: [0, 0, 0.02], visible: false },
   cuillere: { place: 'place_table', pos: [0.22, 0.012, 0.06], rot: [-Math.PI / 2, 0, -0.3], visible: false },
@@ -82,6 +84,8 @@ const BUILDERS: Readonly<Record<string, () => THREE.Object3D>> = {
   dentifrice: M.dentifrice,
   verre_dents: M.verreDents,
   serviette: M.serviette,
+  eponge: M.eponge,
+  douchette: M.douchette,
   bol: M.bol,
   cuillere: M.cuillere,
   tartine: M.tartine,

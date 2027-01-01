@@ -13,6 +13,10 @@ export interface Situation {
   zone: Zone;
   outfit: OutfitId;
   backpack: boolean;
+  /** Bonnet et écharpe sur cette ancre (dehors, en hiver). */
+  winter: boolean;
+  /** C'est l'hiver : bonnet et écharpe aussi pendant les trajets sur les chemins. */
+  cold: boolean;
 }
 
 export type Route = 'ecole' | 'eglise';
@@ -25,7 +29,7 @@ export type Step =
   /** Ranger les objets de l'activité précédente (retour à leur place). */
   | { kind: 'stowProps' }
   /** Changer de tenue (avec un « pouf » si l'activité ne s'en charge pas elle-même). */
-  | { kind: 'outfit'; outfit: OutfitId; backpack: boolean; puff: boolean }
+  | { kind: 'outfit'; outfit: OutfitId; backpack: boolean; winter: boolean; puff: boolean }
   /** Marcher dans la maison / le jardin le long du graphe de navigation jusqu'à une ancre. */
   | { kind: 'walk'; toAnchor: string }
   /** Petit trajet en ligne droite (dans l'école ou l'église). */
@@ -47,6 +51,10 @@ const routeOf = (z: Zone): Route | null => (z === 'ecole' ? 'ecole' : z === 'egl
 
 /** Activités dont le clip d'entrée change lui-même la tenue (au bon moment du geste). */
 const DRESSING: ActivityId[] = ['habiller', 'pyjama'];
+/** Devant la baignoire : c'est là qu'il se déshabille et se rhabille. */
+const BATH_SIDE = 'sdb.bord_bain';
+/** À la porte du jardin : c'est là qu'il met et retire bonnet et écharpe (pour l'école, c'est à la patère). */
+const GARDEN_DOOR = 'sal.porte';
 
 export function planTransition(from: Situation, to: Situation, opts: { announce: boolean }): Step[] {
   const steps: Step[] = [{ kind: 'finish' }];
@@ -54,50 +62,84 @@ export function planTransition(from: Situation, to: Situation, opts: { announce:
   steps.push({ kind: 'stowProps' });
 
   const dressesItself = DRESSING.includes(to.activity);
-  const needOutfit = from.outfit !== to.outfit && !dressesItself;
+  // Après le bain, il se rhabille devant la baignoire, sauf s'il va justement s'habiller à l'armoire.
+  const leavesBath = from.outfit === 'bain' && to.outfit !== 'bain' && !dressesItself;
+  // Avant le bain, il garde ses habits jusque devant la baignoire.
+  const entersBath = to.outfit === 'bain' && from.outfit !== 'bain';
+  const needOutfit = from.outfit !== to.outfit && !leavesBath && !entersBath && !dressesItself;
   const fromRoute = routeOf(from.zone);
   const toRoute = routeOf(to.zone);
+  /** Habits portés au départ (en sortant du bain, il se rhabille avant toute chose). */
+  const worn = leavesBath ? to.outfit : from.outfit;
 
   // Tenue : on se change à la maison (avant de partir) ; en revenant, après être rentré.
-  const outfitStep = (backpack: boolean, puff: boolean): Step => ({ kind: 'outfit', outfit: to.outfit, backpack, puff });
+  // Bonnet et écharpe : mis avant de sortir, retirés une fois arrivé à l'intérieur.
+  const outfit = (o: OutfitId, backpack: boolean, winter: boolean, puff = true): void => {
+    steps.push({ kind: 'outfit', outfit: o, backpack, winter, puff });
+  };
+  const walk = (toAnchor: string): void => void steps.push({ kind: 'walk', toAnchor });
+  const hop = (toAnchor: string): void => void steps.push({ kind: 'hop', toAnchor });
+  const travel = (route: Route, direction: 'aller' | 'retour'): void => void steps.push({ kind: 'travel', route, direction });
+  /** Se déshabiller devant la baignoire (bonnet d'hiver compris). */
+  const undress = (): void => {
+    walk(BATH_SIDE);
+    outfit('bain', false, false);
+  };
+
+  if (leavesBath) {
+    walk(BATH_SIDE);
+    outfit(to.outfit, false, false);
+  }
 
   if (isHome(from.zone) && isHome(to.zone)) {
-    if (needOutfit) steps.push(outfitStep(to.backpack, true));
-    if (from.anchor !== to.anchor) steps.push({ kind: 'walk', toAnchor: to.anchor });
+    if (from.winter !== to.winter) {
+      walk(GARDEN_DOOR);
+      outfit(needOutfit ? to.outfit : worn, to.backpack, to.winter);
+    } else if (needOutfit) outfit(to.outfit, to.backpack, to.winter);
+    if (entersBath) undress();
+    if (from.anchor !== to.anchor) walk(to.anchor);
   } else if (isHome(from.zone) && toRoute) {
-    // Départ : tenue, cartable à la patère (école), sortie, chemin.
-    if (needOutfit) steps.push(outfitStep(false, true));
+    // Départ : tenue, bonnet, cartable à la patère (école), sortie, chemin.
+    const wrapUp = to.cold && !to.backpack && !from.winter;
+    if (wrapUp && toRoute === 'eglise') walk(GARDEN_DOOR);
+    if (needOutfit || wrapUp) outfit(to.outfit, false, from.winter || wrapUp);
     if (to.backpack) {
-      steps.push({ kind: 'walk', toAnchor: 'ent.patere' });
-      steps.push({ kind: 'outfit', outfit: to.outfit, backpack: true, puff: false });
+      walk('ent.patere');
+      outfit(to.outfit, true, to.cold, false);
     }
-    steps.push({ kind: 'walk', toAnchor: ROUTE_ENDS[toRoute].home });
-    steps.push({ kind: 'travel', route: toRoute, direction: 'aller' });
-    steps.push({ kind: 'hop', toAnchor: to.anchor });
+    walk(ROUTE_ENDS[toRoute].home);
+    travel(toRoute, 'aller');
+    hop(to.anchor);
+    if (to.cold && !to.winter) outfit(to.outfit, to.backpack, false);
   } else if (fromRoute && isHome(to.zone)) {
-    // Retour : chemin, cartable raccroché, puis la pièce de destination.
-    steps.push({ kind: 'hop', toAnchor: ROUTE_ENDS[fromRoute].away });
-    steps.push({ kind: 'travel', route: fromRoute, direction: 'retour' });
+    // Retour : bonnet, chemin, cartable raccroché, puis la pièce de destination.
+    if (to.cold && !from.winter) outfit(worn, from.backpack, true);
+    hop(ROUTE_ENDS[fromRoute].away);
+    travel(fromRoute, 'retour');
     if (from.backpack) {
-      steps.push({ kind: 'walk', toAnchor: 'ent.patere' });
-      steps.push({ kind: 'outfit', outfit: needOutfit ? to.outfit : from.outfit, backpack: false, puff: false });
+      walk('ent.patere');
+      outfit(needOutfit ? to.outfit : worn, false, to.winter, false);
+    } else if (needOutfit || (to.cold && !to.winter)) {
+      if (to.cold && !to.winter && fromRoute === 'eglise') walk(GARDEN_DOOR);
+      outfit(needOutfit ? to.outfit : worn, false, to.winter);
     }
-    if (needOutfit && !from.backpack) steps.push(outfitStep(false, true));
-    if (to.anchor !== (from.backpack ? 'ent.patere' : ROUTE_ENDS[fromRoute].home)) {
-      steps.push({ kind: 'walk', toAnchor: to.anchor });
-    }
+    if (entersBath) undress();
+    if (to.anchor !== (from.backpack ? 'ent.patere' : ROUTE_ENDS[fromRoute].home)) walk(to.anchor);
   } else if (fromRoute && toRoute && fromRoute === toRoute) {
-    // Même lieu (classe → cantine) : petit déplacement.
-    if (needOutfit) steps.push(outfitStep(to.backpack, true));
-    if (from.anchor !== to.anchor) steps.push({ kind: 'hop', toAnchor: to.anchor });
+    // Même lieu (classe → cantine, cour → classe) : petit déplacement.
+    if (needOutfit || (to.winter && !from.winter)) outfit(to.outfit, to.backpack, from.winter || to.winter);
+    if (from.anchor !== to.anchor) hop(to.anchor);
+    if (from.winter && !to.winter) outfit(to.outfit, to.backpack, false);
   } else if (fromRoute && toRoute) {
     // De l'école à l'église (rare) : on repasse par la maison.
-    steps.push({ kind: 'hop', toAnchor: ROUTE_ENDS[fromRoute].away });
-    steps.push({ kind: 'travel', route: fromRoute, direction: 'retour' });
-    if (needOutfit) steps.push(outfitStep(to.backpack, true));
-    steps.push({ kind: 'walk', toAnchor: ROUTE_ENDS[toRoute].home });
-    steps.push({ kind: 'travel', route: toRoute, direction: 'aller' });
-    steps.push({ kind: 'hop', toAnchor: to.anchor });
+    if (to.cold && !from.winter) outfit(worn, from.backpack, true);
+    hop(ROUTE_ENDS[fromRoute].away);
+    travel(fromRoute, 'retour');
+    if (needOutfit) outfit(to.outfit, to.backpack, to.cold);
+    walk(ROUTE_ENDS[toRoute].home);
+    travel(toRoute, 'aller');
+    hop(to.anchor);
+    if (to.cold && !to.winter) outfit(to.outfit, to.backpack, false);
   }
 
   steps.push({ kind: 'enter', activity: to.activity });
@@ -134,7 +176,7 @@ export function shouldSnap(ctx: {
 }
 
 /** Situation cible d'une activité (zone et ancre du registre). */
-export function situationFor(a: ActivityId, outfit: OutfitId, anchorOverride?: string): Situation {
+export function situationFor(a: ActivityId, outfit: OutfitId, anchorOverride?: string, saison: { winter?: boolean; cold?: boolean } = {}): Situation {
   const def = activity(a);
   return {
     activity: def.id,
@@ -142,5 +184,7 @@ export function situationFor(a: ActivityId, outfit: OutfitId, anchorOverride?: s
     zone: def.zone,
     outfit,
     backpack: def.zone === 'ecole',
+    winter: saison.winter ?? false,
+    cold: saison.cold ?? saison.winter ?? false,
   };
 }

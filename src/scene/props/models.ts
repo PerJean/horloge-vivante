@@ -95,6 +95,31 @@ export function serviette(): THREE.Object3D {
   return mesh(mb, 'serviette');
 }
 
+/** Éponge turquoise à gros trous, un peu de mousse sur un coin : origine au centre, à plat. */
+export function eponge(): THREE.Object3D {
+  const mb = new LowBuilder();
+  mb.roundedBox(0.18, 0.085, 0.125, 0.032, '#35B8C9', {}, 2);
+  const trous: [number, number, number, number][] = [
+    [-0.055, 0.042, 0.025, 0.015], [0.0, 0.042, -0.03, 0.018], [0.05, 0.042, 0.02, 0.013], [-0.045, 0.042, -0.035, 0.011], [0.06, 0.042, -0.035, 0.01],
+    [-0.045, 0.0, 0.062, 0.014], [0.01, 0.014, 0.062, 0.016], [0.058, -0.008, 0.062, 0.012], [-0.015, -0.022, 0.062, 0.01],
+    [-0.05, -0.042, 0.0, 0.016], [0.02, -0.042, 0.03, 0.014], [0.045, -0.042, -0.03, 0.016],
+  ];
+  for (const [x, y, z, r] of trous) mb.sphere(r, '#1F8FA3', { pos: [x, y, z], scale: Math.abs(y) > 0.04 ? [1, 0.25, 1] : [1, 1, 0.25] }, 8, 5);
+  return mesh(mb, 'eponge');
+}
+
+/** Douchette bleue à grosse pomme : origine au milieu du manche (vers +y la pomme, jet vers +z). */
+export function douchette(): THREE.Object3D {
+  const mb = new LowBuilder();
+  const tete: [number, number, number] = [Math.PI / 2 - 0.25, 0, 0];
+  mb.capsule(0.024, 0.15, '#3E8FD0', { pos: [0, 0, 0] }, 3, 10);
+  mb.cylinder(0.03, 0.03, 0.03, PC.blanc, { pos: [0, 0.05, 0] }, 10);
+  mb.cylinder(0.085, 0.04, 0.06, '#3E8FD0', { pos: [0, 0.145, 0.018], rot: tete }, 18);
+  mb.cylinder(0.09, 0.09, 0.018, '#2F78B8', { pos: [0, 0.136, 0.052], rot: tete }, 18);
+  mb.cylinder(0.07, 0.07, 0.006, PC.blanc, { pos: [0, 0.133, 0.063], rot: tete }, 16);
+  return mesh(mb, 'douchette');
+}
+
 // ───────────────────────────── Cuisine ─────────────────────────────
 
 /** Bol de chocolat : origine au centre du fond. */
@@ -400,6 +425,8 @@ export const PROP_GRIPS: Readonly<Record<string, string>> = {
   dentifrice: 'milieu du tube couché selon x, bouchon vers +x',
   verre_dents: 'centre du fond',
   serviette: 'haut au centre (crochet), pend vers −y',
+  eponge: 'centre, à plat',
+  douchette: 'milieu du manche, pommeau vers +y, jet vers +z',
   bol: 'centre du fond',
   cuillere: 'manche, cuilleron vers +y',
   fourchette: 'manche, dents vers +y',

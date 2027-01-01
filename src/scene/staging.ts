@@ -3,8 +3,10 @@ import type { ActivityId, OutfitId, RoomId, Zone } from '../core/activities/type
 import { occurrencesOfDay, outfitAt } from '../core/schedule/resolve';
 import { schoolPhase, type SchoolPhase } from '../core/schedule/schoolDay';
 import type { Occurrence, Planning, Resolved } from '../core/schedule/types';
+import { isWinterMonth } from '../core/season';
 import { addDays } from '../core/time/civil';
 import type { Posture } from './contracts';
+import { STAGES_BAIN } from './stages/bain';
 import { STAGES_CHAMBRE } from './stages/chambre';
 import { STAGES_CUISINE } from './stages/cuisine';
 import { STAGES_DEHORS } from './stages/dehors';
@@ -18,7 +20,7 @@ export type { ExtraSpec, FxSpec, ProgramItem, Stage, StageContext, StageRuntime,
  * MISE EN SCÈNE : où est le lapin et ce qu'il fait (ancre, plan, programme de clips, objets posés,
  * particules, autres personnages). Tout se déduit de (heure, planning) : aucune mémoire cachée.
  *
- * Les mises en scène sont rangées par groupe dans scene/stages/ (chambre, cuisine, jeux, dehors) ;
+ * Les mises en scène sont rangées par groupe dans scene/stages/ (chambre, bain, cuisine, jeux, dehors) ;
  * leurs clips dans anim/clips/ (fichier du même nom).
  */
 
@@ -32,6 +34,10 @@ export interface Target {
   room: RoomId;
   outfit: OutfitId;
   backpack: boolean;
+  /** Bonnet et écharpe à cet endroit : dehors (jardin, cour de l'école), en hiver. */
+  winter: boolean;
+  /** C'est l'hiver : bonnet et écharpe aussi sur les chemins. */
+  cold: boolean;
   shot: string;
   /** Images par seconde conseillées pendant l'activité. */
   fps: number;
@@ -44,7 +50,7 @@ export interface Target {
 
 // ───────────────────────────── Mises en scène par activité ─────────────────────────────
 
-const TABLES: StageTable[] = [STAGES_CHAMBRE, STAGES_CUISINE, STAGES_JEUX, STAGES_DEHORS];
+const TABLES: StageTable[] = [STAGES_CHAMBRE, STAGES_BAIN, STAGES_CUISINE, STAGES_JEUX, STAGES_DEHORS];
 
 /** Mise en scène d'une activité (repli : repos dans la posture de l'ancre). */
 export function stageOf(target: Target, posture: Posture): Stage {
@@ -108,14 +114,18 @@ export function targetAt(planning: Planning, r: Resolved, now: Date): Target {
   const seul = def.id === 'petit_dej' || def.id === 'gouter' || (def.id === 'dejeuner' && now.getDay() !== 0);
   const shot = school?.shot ?? coin?.shot ?? (cierges ? 'EGLISE_CIERGES' : seul ? 'CUISINE_SEUL' : def.plan);
   const room = school?.room ?? def.piece;
+  const cold = isWinterMonth(now.getMonth());
   return {
     key: `${def.id}|${anchor}`,
     activity: def.id,
     anchor,
     zone: def.zone,
     room,
-    outfit: outfitAt(planning, now),
+    // Le bain se prend toujours sans habits, même forcé par l'URL hors de son créneau.
+    outfit: def.tenue === 'bain' ? 'bain' : outfitAt(planning, now),
     backpack: def.zone === 'ecole' && phase !== 'cantine' && phase !== 'classe' && phase !== 'recre',
+    winter: cold && (room === 'jardin' || room === 'ecole_cour'),
+    cold,
     shot,
     fps: def.fps,
     phase,

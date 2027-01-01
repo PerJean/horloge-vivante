@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateMs, planTransition, shouldSnap, situationFor } from '../../src/core/director/machine';
+import { estimateMs, planTransition, shouldSnap, situationFor, type Situation, type Step } from '../../src/core/director/machine';
 
 const kinds = (s: { kind: string }[]) => s.map((x) => x.kind).join(',');
 
@@ -19,7 +19,7 @@ describe('planTransition', () => {
     const s = planTransition(situationFor('habiller', 'jour'), situationFor('ecole', 'jour'), { announce: true });
     expect(kinds(s)).toBe('finish,wave,stowProps,walk,outfit,walk,travel,hop,enter');
     expect(s).toContainEqual({ kind: 'travel', route: 'ecole', direction: 'aller' });
-    expect(s).toContainEqual({ kind: 'outfit', outfit: 'jour', backpack: true, puff: false });
+    expect(s).toContainEqual({ kind: 'outfit', outfit: 'jour', backpack: true, winter: false, puff: false });
   });
 
   it('école → goûter : retour, cartable raccroché, cuisine', () => {
@@ -47,7 +47,88 @@ describe('planTransition', () => {
 
   it('changement de tenue imprévu → pouf', () => {
     const s = planTransition(situationFor('jouer', 'jour'), situationFor('dents', 'pyjama'), { announce: true });
-    expect(s).toContainEqual({ kind: 'outfit', outfit: 'pyjama', backpack: false, puff: true });
+    expect(s).toContainEqual({ kind: 'outfit', outfit: 'pyjama', backpack: false, winter: false, puff: true });
+  });
+});
+
+describe('bonnet et écharpe en hiver', () => {
+  const DEDANS = { winter: false, cold: true };
+  const DEHORS = { winter: true, cold: true };
+  /** Suite des étapes à partir de la première marche, avec le bonnet porté à chacune. */
+  const bonnets = (steps: Step[], auDepart: boolean): string[] => {
+    let porte = auDepart;
+    return steps.flatMap((s) => {
+      if (s.kind === 'outfit') porte = s.winter;
+      return s.kind === 'walk' || s.kind === 'hop' ? [`${s.toAnchor}:${porte}`] : s.kind === 'travel' ? [`chemin:${porte}`] : s.kind === 'enter' ? [`fin:${porte}`] : [];
+    });
+  };
+  const plan = (a: Situation, b: Situation) => bonnets(planTransition(a, b, { announce: false }), a.winter);
+
+  it('déjeuner → jardin : bonnet à la porte, avant de sortir', () => {
+    expect(plan(situationFor('dejeuner', 'jour', undefined, DEDANS), situationFor('jouer_dehors', 'jour', undefined, DEHORS))).toEqual([
+      'sal.porte:false', 'jar.balancoire:true', 'fin:true',
+    ]);
+  });
+
+  it('jardin → goûter : retiré à la porte, pas gardé à table', () => {
+    expect(plan(situationFor('jouer_dehors', 'jour', undefined, DEHORS), situationFor('gouter', 'jour', undefined, DEDANS))).toEqual([
+      'sal.porte:true', 'cui.chaise:false', 'fin:false',
+    ]);
+  });
+
+  it('maison → école : bonnet et cartable à la patère, gardés dans la cour', () => {
+    expect(plan(situationFor('habiller', 'jour', undefined, DEDANS), situationFor('ecole', 'jour', 'eco.cour', DEHORS))).toEqual([
+      'ent.patere:false', 'ent.porte:true', 'chemin:true', 'eco.cour:true', 'fin:true',
+    ]);
+  });
+
+  it('cour → classe → cour : retiré en classe, remis pour la récré', () => {
+    const cour = situationFor('ecole', 'jour', 'eco.cour', DEHORS);
+    const classe = situationFor('ecole', 'jour', 'eco.pupitre', DEDANS);
+    expect(plan(cour, classe)).toEqual(['eco.pupitre:true', 'fin:false']);
+    expect(plan(classe, cour)).toEqual(['eco.cour:true', 'fin:true']);
+  });
+
+  it('école → goûter : sur le chemin, puis raccroché avec le cartable', () => {
+    expect(plan(situationFor('ecole', 'jour', 'eco.cour', DEHORS), situationFor('gouter', 'jour', undefined, DEDANS))).toEqual([
+      'eco.portail:true', 'chemin:true', 'ent.patere:true', 'cui.chaise:false', 'fin:false',
+    ]);
+  });
+
+  it('maison → église → maison : sur le chemin seulement', () => {
+    const maison = situationFor('habiller', 'dimanche', undefined, DEDANS);
+    const eglise = situationFor('eglise', 'dimanche', undefined, DEDANS);
+    expect(plan(maison, eglise)).toEqual(['sal.porte:false', 'jar.portillon:true', 'chemin:true', 'egl.banc:true', 'fin:false']);
+    expect(plan(eglise, situationFor('jouer', 'dimanche', undefined, DEDANS))).toEqual([
+      'egl.porte:true', 'chemin:true', 'sal.porte:true', 'sal.tapis:false', 'fin:false',
+    ]);
+  });
+
+  it('en été, jamais de bonnet', () => {
+    for (const a of ['jouer_dehors', 'ecole', 'eglise'] as const) {
+      const s = planTransition(situationFor('jouer', 'jour'), situationFor(a, 'jour'), { announce: true });
+      expect(s.some((x) => x.kind === 'outfit' && x.winter)).toBe(false);
+    }
+  });
+});
+
+describe('bain', () => {
+  const tenues = (s: Step[]) => s.flatMap((x) => (x.kind === 'outfit' ? [x.outfit] : x.kind === 'walk' ? [x.toAnchor] : []));
+
+  it('se déshabille devant la baignoire, pas avant', () => {
+    expect(tenues(planTransition(situationFor('jouer', 'jour'), situationFor('bain', 'bain'), { announce: true }))).toEqual([
+      'sdb.bord_bain', 'bain', 'sdb.bain',
+    ]);
+    // Même au retour de l'école : il garde ses habits dans l'entrée.
+    const s = planTransition(situationFor('ecole', 'jour', 'eco.cour', { winter: true }), situationFor('bain', 'bain', undefined, { cold: true }), { announce: true });
+    expect(tenues(s)).toEqual(['ent.patere', 'jour', 'sdb.bord_bain', 'bain', 'sdb.bain']);
+  });
+
+  it('se rhabille en sortant, sauf s’il va mettre son pyjama', () => {
+    expect(tenues(planTransition(situationFor('bain', 'bain'), situationFor('lire', 'jour'), { announce: true }))).toEqual([
+      'sdb.bord_bain', 'jour', 'sal.fauteuil',
+    ]);
+    expect(tenues(planTransition(situationFor('bain', 'bain'), situationFor('pyjama', 'pyjama'), { announce: true }))).toEqual(['ch.armoire']);
   });
 });
 

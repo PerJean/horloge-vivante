@@ -67,6 +67,22 @@ test.describe('le lapin au bon endroit', () => {
   }
 });
 
+/** Activités en option, absentes du planning par défaut : on les force. */
+const OPTIONS: [at: string, activity: string, anchor: string, room: string, shot: string][] = [
+  ['2027-01-11T17:30', 'bain', 'sdb.bain', 'sdb', 'SDB_BAIN'],
+  ['2027-01-13T13:30', 'sieste', 'ch.dodo', 'chambre', 'SIESTE'],
+];
+
+test.describe('activités en option', () => {
+  for (const [at, act, anchor, room, shot] of OPTIONS) {
+    test(act, async ({ page }, info) => {
+      const s = await open(page, `snap=1&freeze=1&at=${at}&activity=${act}`);
+      expect(s.world).toMatchObject({ activity: act, anchor, room, shot, moving: false });
+      await info.attach(act, { body: await page.screenshot(), contentType: 'image/png' });
+    });
+  }
+});
+
 test('le soir, l’interface montre l’activité et la suivante', async ({ page }) => {
   await open(page, 'snap=1&freeze=1&at=2027-01-11T20:05');
   await expect(page.locator('#hud')).toContainText('Dents');

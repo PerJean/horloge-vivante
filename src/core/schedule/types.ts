@@ -1,4 +1,4 @@
-import type { ActivityId, OutfitId } from '../activities/types';
+import type { ActivityId, SlotOutfitId } from '../activities/types';
 
 export const DAY_KEYS = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'] as const; // index = Date.getDay()
 export type DayKey = (typeof DAY_KEYS)[number];
@@ -14,7 +14,7 @@ export interface Slot {
   /** false = pas de rappel 5 min avant. Défaut : true si l'activité en a un. */
   rappel?: boolean;
   /** Tenue mise par ce créneau (ex. « dimanche » pour s'habiller le dimanche). */
-  tenue?: OutfitId;
+  tenue?: SlotOutfitId;
   /** Variante de mise en scène (ex. « famille » pour le déjeuner du dimanche). */
   variante?: string;
 }

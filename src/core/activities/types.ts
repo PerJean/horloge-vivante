@@ -22,7 +22,11 @@ export const ACTIVITY_IDS = [
 ] as const;
 export type ActivityId = (typeof ACTIVITY_IDS)[number];
 
-export const OUTFIT_IDS = ['pyjama', 'jour', 'dimanche'] as const;
+/** Tenues qu'un créneau peut fixer : elles restent jusqu'à la suivante. */
+export const SLOT_OUTFIT_IDS = ['pyjama', 'jour', 'dimanche'] as const;
+export type SlotOutfitId = (typeof SLOT_OUTFIT_IDS)[number];
+/** Toutes les tenues. `bain` (sans habits) ne dure que le temps du bain. */
+export const OUTFIT_IDS = [...SLOT_OUTFIT_IDS, 'bain'] as const;
 export type OutfitId = (typeof OUTFIT_IDS)[number];
 
 /** Grandes zones du petit monde : changer de zone = trajet dehors. */

@@ -38,6 +38,8 @@ export interface AnchorInfo {
   standPos: V3;
   /** Objet du décor auquel s'attacher (siège de la balançoire). */
   parent?: string;
+  /** Hauteur du saut pour monter et descendre (rebord de la baignoire). */
+  leap?: number;
   /** Ancre du graphe de navigation de la maison (sinon : village, déplacement en ligne droite). */
   nav: boolean;
 }
@@ -100,6 +102,8 @@ export interface DirectorState {
   room: RoomId | null;
   zone: Zone | null;
   outfit: OutfitId;
+  /** Bonnet et écharpe portés. */
+  winter: boolean;
   moving: boolean;
   step: string | null;
   clip: string | null;
@@ -222,7 +226,7 @@ export class Director {
   /** Le lapin a été touché : il rit (si rien d'autre n'est en cours). */
   react(): boolean {
     if (this.runner || this.queue.length || this.reacting > 0) return false;
-    if (this.here?.activity === 'dormir') {
+    if (this.here?.activity === 'dormir' || this.here?.activity === 'sieste') {
       this.w.animator.kickEars(3);
       return true;
     }
@@ -232,6 +236,11 @@ export class Director {
     this.w.animator.kickEars(6);
     this.reacting = CLIPS.laugh.duration;
     return true;
+  }
+
+  /** Fait-il la sieste (pénombre dans la chambre, selon les rideaux) ? */
+  get napping(): boolean {
+    return !this.busy && this.here?.activity === 'sieste';
   }
 
   get busy(): boolean {
@@ -253,6 +262,7 @@ export class Director {
       room: this.hereAnchor?.room ?? null,
       zone: this.here?.zone ?? null,
       outfit: this.w.rig.getOutfit(),
+      winter: this.w.rig.getExtras().winter,
       moving: this.busy,
       step: this.runner?.name ?? (this.queue[0]?.kind ?? null),
       clip: this.w.animator.currentClip?.name ?? null,
@@ -321,7 +331,7 @@ export class Director {
     this.hideExtras();
     const a = this.anchorOrHome(t.anchor);
     w.rig.root.scale.setScalar(1);
-    w.rig.setOutfit(t.outfit, { backpack: t.backpack });
+    w.rig.setOutfit(t.outfit, { backpack: t.backpack, winter: t.winter });
     this.enter(t, a, true);
     if (puff) {
       w.rig.root.getWorldPosition(this.tmp);
@@ -341,7 +351,9 @@ export class Director {
     this.hereAnchor = a;
     // Tenue (le cartable peut changer sur place, à l'école)
     const ex = w.rig.getExtras();
-    if (w.rig.getOutfit() !== t.outfit || ex.backpack !== t.backpack) w.rig.setOutfit(t.outfit, { backpack: t.backpack });
+    if (w.rig.getOutfit() !== t.outfit || ex.backpack !== t.backpack || ex.winter !== t.winter) {
+      w.rig.setOutfit(t.outfit, { backpack: t.backpack, winter: t.winter });
+    }
     this.syncCartable();
     // Objets posés
     this.stage = stageOf(t, a.posture);
@@ -350,7 +362,7 @@ export class Director {
       if (o) o.visible = true;
     }
     // Autres personnages
-    this.showExtras(this.stage.extras ?? []);
+    this.showExtras(this.stage.extras ?? [], t.winter);
     // Programme
     this.program = this.stage.program;
     this.fxTimers = (this.stage.fx ?? []).map((f, i) => f.every * (0.3 + 0.2 * i));
@@ -366,7 +378,7 @@ export class Director {
       if (snapCamera) w.camera.snapTo(shot);
       else w.camera.goTo(shot);
     }
-    w.camera.breath = t.activity === 'dormir' ? 0.5 : 1;
+    w.camera.breath = t.activity === 'dormir' || t.activity === 'sieste' ? 0.5 : 1;
     // Portail ouvert seulement à l'arrivée et à la sortie de l'école ; porte de l'église refermée.
     w.village?.setGate(t.zone === 'ecole' && (t.phase === 'arrivee' || t.phase === 'sortie') ? 1 : 0);
     w.village?.setChurchDoor(0);
@@ -429,7 +441,8 @@ export class Director {
 
   // ───────────────────────────── Autres personnages ─────────────────────────────
 
-  private showExtras(specs: readonly ExtraSpec[]): void {
+  /** `winter` : les copains et la maîtresse mettent aussi leur bonnet dans la cour. */
+  private showExtras(specs: readonly ExtraSpec[], winter: boolean): void {
     const w = this.w;
     const wanted = new Set(specs.map((x) => x.who));
     for (const [who, e] of this.extras) if (!wanted.has(who)) this.hideExtra(e);
@@ -441,7 +454,7 @@ export class Director {
         e = { ...made, program: [], index: 0, left: 0, active: false };
         this.extras.set(x.who, e);
       }
-      if (x.outfit) e.rig.setOutfit(x.outfit);
+      e.rig.setOutfit(x.outfit ?? 'jour', { winter });
       placeAtAnchor(e.rig, { pos: x.pos, rotY: x.rotY, rotX: x.rotX });
       if (!e.rig.root.parent) w.scene.add(e.rig.root);
       e.rig.root.visible = true;
@@ -480,7 +493,7 @@ export class Director {
       case 'stowProps':
         return this.stepStow();
       case 'outfit':
-        return this.stepOutfit(s.outfit, s.backpack, s.puff);
+        return this.stepOutfit(s.outfit, s.backpack, s.winter, s.puff);
       case 'walk':
         return this.stepMove(s.toAnchor, 'walk');
       case 'hop':
@@ -513,7 +526,8 @@ export class Director {
   private stepWave(): Runner {
     const w = this.w;
     w.animator.play(onPosture(CLIPS.wave, this.posture), { fade: 0.2 });
-    w.animator.setLookTarget(w.camera.camera.position);
+    // Couché, la pose redresse déjà la tête vers nous : la tourner encore la plongerait sous la couette.
+    if (this.posture !== 'lieBack') w.animator.setLookTarget(w.camera.camera.position);
     let t = 0;
     return {
       name: 'wave',
@@ -521,7 +535,9 @@ export class Director {
         t += dt;
         if (t >= CLIPS.wave.duration + 0.1) {
           w.animator.setLookTarget(null);
-          w.animator.play(idleFor(this.posture), { fade: 0.3 });
+          // Couché et sur le point de se lever : il garde les yeux ouverts (le repos couché, c'est dormir).
+          const seLeve = this.posture === 'lieBack' && !BED.has(this.target?.anchor ?? '');
+          if (!seLeve) w.animator.play(idleFor(this.posture), { fade: 0.3 });
           return true;
         }
         return false;
@@ -540,7 +556,7 @@ export class Director {
     return { name: 'stowProps', update: (dt) => (t += dt) > 0.3 };
   }
 
-  private stepOutfit(outfit: OutfitId, backpack: boolean, puff: boolean): Runner {
+  private stepOutfit(outfit: OutfitId, backpack: boolean, winter: boolean, puff: boolean): Runner {
     const w = this.w;
     let t = 0;
     let swapped = false;
@@ -556,7 +572,7 @@ export class Director {
         t += dt;
         if (!swapped && t >= swapAt) {
           swapped = true;
-          w.rig.setOutfit(outfit, { backpack });
+          w.rig.setOutfit(outfit, { backpack, winter });
           this.syncCartable();
         }
         return t >= (puff ? 0.7 : 0.4);
@@ -589,7 +605,7 @@ export class Director {
       } else {
         moves.push({ kind: 'tween', pos: start, rotY: fromAnchor.rotY, rotX: 0, dur: 0.15 });
       }
-      moves.push({ kind: 'hops', pts: [fromAnchor.standPos], speed: WALK_SPEED });
+      moves.push({ kind: 'hops', pts: [fromAnchor.standPos], speed: WALK_SPEED, leap: fromAnchor.leap });
     }
     const from: V3 = SEATED.includes(this.posture) && fromAnchor ? fromAnchor.standPos : start;
 
@@ -609,7 +625,7 @@ export class Director {
         if (sitUp) moves.push({ kind: 'hops', pts: [sitUp.pos], speed: WALK_SPEED, endRotY: sitUp.rotY });
         moves.push({ kind: 'tween', pos: a.pos, rotY: a.rotY, rotX: a.rotX, dur: 1.2 });
       } else {
-        moves.push({ kind: 'hops', pts: [a.pos], speed: WALK_SPEED, endRotY: a.rotY });
+        moves.push({ kind: 'hops', pts: [a.pos], speed: WALK_SPEED, endRotY: a.rotY, leap: a.leap });
       }
     } else {
       moves.push({ kind: 'hops', pts: [a.pos], speed: WALK_SPEED, endRotY: a.rotY });
@@ -707,7 +723,7 @@ export class Director {
       let arrived = false;
       w.hopper.start(
         m.pts.map((p) => [p[0], p[1], p[2]] as V3),
-        { speed: m.speed, endRotY: m.endRotY, onArrive: () => (arrived = true) },
+        { speed: m.speed, endRotY: m.endRotY, leap: m.leap, onArrive: () => (arrived = true) },
       );
       return { update: () => arrived || !w.hopper.isMoving };
     }
@@ -774,7 +790,7 @@ export class Director {
   }
 
   private situationOf(t: Target): Situation {
-    return { activity: t.activity, anchor: t.anchor, zone: t.zone, outfit: t.outfit, backpack: t.backpack };
+    return { activity: t.activity, anchor: t.anchor, zone: t.zone, outfit: t.outfit, backpack: t.backpack, winter: t.winter, cold: t.cold };
   }
 
   /** Situation actuelle pendant une transition interrompue (d'après la position). */
@@ -784,7 +800,7 @@ export class Director {
     const room = roomAt(p);
     const zone: Zone = room === null ? (p[0] < -18 ? 'ecole' : p[0] > 20 ? 'eglise' : 'jardin') : room === 'jardin' ? 'jardin' : 'maison';
     const ex = this.w.rig.getExtras();
-    return { ...base, anchor: '?', zone, outfit: this.w.rig.getOutfit(), backpack: !!ex.backpack };
+    return { ...base, anchor: '?', zone, outfit: this.w.rig.getOutfit(), backpack: !!ex.backpack, winter: !!ex.winter };
   }
 
   private busyAway(): boolean {
@@ -825,7 +841,7 @@ export class Director {
 }
 
 type Move =
-  | { kind: 'hops'; pts: V3[]; speed: number; endRotY?: number }
+  | { kind: 'hops'; pts: V3[]; speed: number; endRotY?: number; leap?: number }
   | { kind: 'tween'; pos: V3; rotY: number; rotX: number; dur: number }
   | { kind: 'coulisse'; from: V3; to: V3 };
 

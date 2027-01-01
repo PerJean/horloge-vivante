@@ -34,6 +34,11 @@ export function reminderText(nextId: ActivityId | string, currentId: ActivityId 
   return (TOYS as readonly string[]).includes(currentId) ? `On commence à ranger les jouets. ${base}` : base;
 }
 
+/** Le lapin dort, la nuit ou à la sieste : on parle doucement. */
+export function isResting(resolved: Resolved): boolean {
+  return isNight(resolved) || resolved.current.activity === 'sieste';
+}
+
 /** Mode nuit : le lapin dort (de « dormir » au réveil). */
 export function isNight(resolved: Resolved): boolean {
   return resolved.current.activity === 'dormir';

@@ -29,10 +29,14 @@ const PUSH = 0.14;
 const LAND = 0.86;
 /** Hauteur des hanches au repos (le corps s'écrase autour d'elles, les pieds restent au sol). */
 const HIPS_Y = 0.3;
+/** Durée d'un grand saut (`leap`). */
+const LEAP_DURATION = 0.72;
 
 export interface HopOptions {
   /** Vitesse moyenne (u/s). Défaut 1,0 (dehors : 1,2). */
   speed?: number;
+  /** Un seul grand saut de cette hauteur (u), pour passer par-dessus un rebord (baignoire). */
+  leap?: number;
   /** Cap final (rad) : petits bonds tournants à l'arrivée si besoin. */
   endRotY?: number;
   /** Appelé à la fin de la stabilisation. */
@@ -70,6 +74,8 @@ export class Hopper implements PoseOverlay {
   private stateT = 0;
   private hopIndex = 0;
   private height = 0.11;
+  private leap = 0;
+  private dur = HOP_DURATION;
   private travelHop = false;
   private turnTarget = 0;
   private endRotY: number | null = null;
@@ -120,7 +126,8 @@ export class Hopper implements PoseOverlay {
     });
     this.total = acc;
     const speed = opts.speed ?? HOP_SPEED;
-    const hops = Math.max(1, Math.round(acc / (speed * HOP_DURATION)));
+    this.leap = opts.leap ?? 0;
+    const hops = this.leap > 0 ? 1 : Math.max(1, Math.round(acc / (speed * HOP_DURATION)));
     this.stride = acc / hops;
     this.s = 0;
     this.hopIndex = 0;
@@ -190,6 +197,7 @@ export class Hopper implements PoseOverlay {
     this.phase = 0;
     this.hopIndex++;
     this.height = 0.1 + 0.03 * hash01(this.hopIndex);
+    this.dur = HOP_DURATION;
     const r = this.root.rotation.y;
     if (this.total - this.s > 1e-4) {
       const want = this.headingAhead(this.s);
@@ -201,6 +209,10 @@ export class Hopper implements PoseOverlay {
         return;
       }
       this.travelHop = true;
+      if (this.leap > 0) {
+        this.height = this.leap;
+        this.dur = LEAP_DURATION;
+      }
       this.s0 = this.s;
       this.s1 = Math.min(this.total, this.s + this.stride);
       if (this.total - this.s1 < this.stride * 0.25) this.s1 = this.total;
@@ -237,11 +249,12 @@ export class Hopper implements PoseOverlay {
         break;
       }
       case 'hop': {
-        this.phase += dt / HOP_DURATION;
+        this.phase += dt / this.dur;
         const ph = Math.min(1, this.phase);
         const u = clamp((ph - PUSH) / (LAND - PUSH), 0, 1);
         if (this.travelHop) {
-          this.s = this.s0 + (this.s1 - this.s0) * u;
+          // Grand saut : il monte d'abord, avance ensuite, puis redescend presque à la verticale.
+          this.s = this.s0 + (this.s1 - this.s0) * (this.leap > 0 ? smoothstep(u) : u);
           this.placeAt(this.s);
           this.turnToward(this.headingAhead(this.s), dt);
           this.moving = 1;
@@ -281,7 +294,7 @@ export class Hopper implements PoseOverlay {
         break;
       }
     }
-    if (this.shadow) this.shadow.scale.setScalar(1 - 2.2 * this.arc);
+    if (this.shadow) this.shadow.scale.setScalar(Math.max(0.25, 1 - 2.2 * this.arc));
   }
 
   /** Surcouche : écrasement, arc, jambes et bras (appelée par l'Animator). */

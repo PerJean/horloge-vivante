@@ -6,7 +6,10 @@ import {
   armoire_fouille,
   armoire_ouvre,
   DOUDOU_BRANDI,
+  DOUDOU_BRAS,
   DOUDOU_HUG,
+  DOUDOU_JOUE,
+  SIESTE_T,
   baille_pyjama,
   baille_lit,
   bonnet_ajuste,
@@ -25,6 +28,10 @@ import {
   parent_veille,
   reveil_eveille,
   reveil_sonne,
+  sieste_dort,
+  sieste_eveille,
+  sieste_installe,
+  sieste_reveille,
   sourire_matin,
   tada,
 } from '../../anim/clips/chambre';
@@ -33,7 +40,7 @@ import type { V3 } from '../contracts';
 import { idle, type CastId, type Stage, type StageContext, type StageRuntime, type StageTable } from './types';
 
 /**
- * Chambre : réveil, s'habiller, pyjama, histoire, dodo.
+ * Chambre : réveil, s'habiller, pyjama, histoire, dodo, sieste.
  *
  * Le décor vit avec le lapin : le réveil sonne et saute sur la table de chevet, les rideaux s'ouvrent
  * le matin, les portes de l'armoire s'ouvrent et se ferment, le parent lit l'histoire dans le fauteuil
@@ -432,11 +439,256 @@ const dormir: Stage = {
   },
 };
 
-/** Chambre : réveil, s'habiller, pyjama, histoire, dodo. */
+// ───────────────────────────── SIESTE ─────────────────────────────
+
+/**
+ * En plein jour : il bâille pendant que les rideaux se ferment, serre son doudou, dort (Zzz, couette qui
+ * respire, soleil deviné à travers les rideaux), et se réveille tout à la fin du créneau. La mise en scène
+ * enchaîne elle-même ses quatre clips, d'après la progression du créneau ; rideaux et doudou se déduisent
+ * du clip et de son instant. Le toucher ne fait que frémir ses oreilles (Director.react).
+ */
+
+/** Arrivé après ce début de créneau (page rechargée) : rideaux déjà tirés, il dort déjà. */
+export const SIESTE_INSTALLE_MAX = 0.05;
+/** Il se réveille tout à la fin : 3,5 % d'un créneau d'une heure = 2 minutes. */
+export const SIESTE_REVEIL_FROM = 0.965;
+/** Horloge rallumée tout à la fin : il est déjà réveillé, les rideaux sont ouverts. */
+export const SIESTE_REVEIL_FAIT = 0.985;
+
+const SIESTE_CLIPS: readonly (ClipDef | null)[] = [sieste_installe, sieste_dort, sieste_reveille, sieste_eveille];
+/** Ce qui suit le clip (0 → 1), avec une vitesse limitée : rien ne saute si le clip change en plein geste. */
+const nap = { zzz: 0, ferme: 0, pris: 0, cote: 0, borde: 0 };
+const ahhHit = new Crossing();
+
+// — Le soleil deviné derrière les rideaux —
+
+let soleil: THREE.Mesh | null = null;
+const SOLEIL_Z = -1.95 + 0.1 + 0.075;
+
+/**
+ * Lumière du dehors à travers les rideaux fermés : le rond du soleil, la clarté de la fenêtre, le jour qui
+ * passe entre les deux pans et sur leurs bords. Un seul maillage plat, non éclairé, à opacité par sommet.
+ */
+function makeSoleil(): THREE.Mesh {
+  const pos: number[] = [];
+  const col: number[] = [];
+  const c = new THREE.Color();
+  const sommet = (x: number, y: number, z: number, hex: string, a: number): void => {
+    c.set(hex);
+    pos.push(x, y, z);
+    col.push(c.r, c.g, c.b, a);
+  };
+  /** Rectangle à bords fondus : plein au centre, transparent au bord (fondu doux sur `fx`, `fy`). */
+  const plage = (x0: number, x1: number, y0: number, y1: number, fx: number, fy: number, z: number, hex: string, a: number): void => {
+    const nx = 8;
+    const ny = 8;
+    const fondu = (u: number, v: number): void => {
+      const x = x0 + (x1 - x0) * u;
+      const y = y0 + (y1 - y0) * v;
+      sommet(x, y, z, hex, a * smooth(Math.min(x - x0, x1 - x) / fx) * smooth(Math.min(y - y0, y1 - y) / fy));
+    };
+    for (let i = 0; i < nx; i++) {
+      for (let j = 0; j < ny; j++) {
+        const [u0, u1, v0, v1] = [i / nx, (i + 1) / nx, j / ny, (j + 1) / ny];
+        fondu(u0, v0);
+        fondu(u1, v0);
+        fondu(u1, v1);
+        fondu(u0, v0);
+        fondu(u1, v1);
+        fondu(u0, v1);
+      }
+    }
+  };
+  /** Anneau dégradé autour de (x, y), plus ou moins aplati. */
+  const anneau = (x: number, y: number, z: number, r0: number, r1: number, hex: string, a0: number, a1: number, plat = 1): void => {
+    const n = 28;
+    for (let i = 0; i < n; i++) {
+      const t0 = (i / n) * Math.PI * 2;
+      const t1 = ((i + 1) / n) * Math.PI * 2;
+      const p = (r: number, t: number, a: number): void => sommet(x + r * Math.cos(t), y + plat * r * Math.sin(t), z, hex, a);
+      p(r0, t0, a0);
+      p(r1, t0, a1);
+      p(r1, t1, a1);
+      p(r0, t0, a0);
+      p(r1, t1, a1);
+      p(r0, t1, a0);
+    }
+  };
+  // Clarté de la fenêtre à travers le tissu.
+  plage(3.6, 5.0, 4.19, 5.15, 0.4, 0.3, SOLEIL_Z, '#FFE2B8', 0.48);
+  // Le soleil, et son halo.
+  anneau(4.66, 4.76, SOLEIL_Z + 0.004, 0, 0.13, '#FFF6CF', 0.92, 0.88);
+  anneau(4.66, 4.76, SOLEIL_Z + 0.004, 0.13, 0.15, '#FFEFB0', 0.88, 0.4);
+  anneau(4.66, 4.76, SOLEIL_Z + 0.004, 0.15, 0.34, '#FFE9A0', 0.4, 0);
+  // Le jour entre les deux pans.
+  plage(4.24, 4.36, 4.23, 5.14, 0.045, 0.12, SOLEIL_Z + 0.008, '#FFF8DC', 1);
+  // Le jour qui déborde sur le mur, de chaque côté.
+  plage(3.24, 3.72, 4.12, 5.24, 0.24, 0.3, -1.95 + 0.03, '#FFF3C8', 0.85);
+  plage(4.88, 5.36, 4.12, 5.24, 0.24, 0.3, -1.95 + 0.03, '#FFF3C8', 0.85);
+  // Et sous les rideaux, sur la tête de lit : sa tête se détache bien.
+  anneau(4.3, 3.84, -1.95 + 0.13, 0, 0.76, '#FFEBC4', 0.85, 0, 0.5);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+  g.computeBoundingSphere();
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }));
+  m.name = 'sieste_soleil';
+  m.renderOrder = 1;
+  return m;
+}
+
+/** Raccroche le soleil à la maison reçue (la 3D est reconstruite à 03:00). */
+function bindSoleil(rt: StageRuntime): void {
+  const maison = rt.parts.rideauG?.parent;
+  if (!maison) return;
+  soleil ??= makeSoleil();
+  if (soleil.parent !== maison) maison.add(soleil);
+}
+
+/** Rideaux (0 ouverts → 1 fermés), et la lumière qu'ils laissent deviner. */
+function napCurtains(rt: StageRuntime, k: number): void {
+  setCurtains(rt, 1 + (CURTAIN_CLOSED - 1) * k);
+  if (!soleil) return;
+  const a = smooth((k - 0.75) / 0.25);
+  soleil.visible = a > 0;
+  (soleil.material as THREE.MeshBasicMaterial).opacity = a;
+}
+
+// — Le doudou —
+
+const vecOf = (v: V3): THREE.Vector3 => new THREE.Vector3(v[0], v[1], v[2]);
+const quatOf = (r: V3): THREE.Quaternion => new THREE.Quaternion().setFromEuler(new THREE.Euler(r[0], r[1], r[2]));
+const joueP = vecOf(DOUDOU_JOUE.pos);
+const joueQ = quatOf(DOUDOU_JOUE.rot);
+const brasP = vecOf(DOUDOU_BRAS.pos);
+const brasQ = quatOf(DOUDOU_BRAS.rot);
+const homeP = new THREE.Vector3();
+const homeQ = new THREE.Quaternion();
+const chestQ = new THREE.Quaternion();
+const euler = new THREE.Euler();
+
+/** `pris` : 0 posé sur la couette → 1 serré contre lui ; `cote` : 0 contre la joue → 1 entre les bras. */
+function napDoudou(rt: StageRuntime, pris: number, cote: number): void {
+  const o = rt.props.get('doudou');
+  const chest = rt.rig.joints.chest;
+  if (!o) return;
+  if (pris <= 0) {
+    if (o.parent === chest) rt.props.returnHome('doudou');
+    return;
+  }
+  if (o.parent !== chest) rt.props.attach('doudou', chest);
+  o.position.lerpVectors(joueP, brasP, cote);
+  o.quaternion.slerpQuaternions(joueQ, brasQ, cote);
+  if (pris >= 1) return;
+  // En chemin : de sa place sur la couette (vue depuis le buste) à la joue, avec un petit arc vers nous.
+  if (!rt.props.homeWorldPos('doudou', homeP)) return;
+  chest.updateWorldMatrix(true, false);
+  homeP.y += 0.1 * Math.sin(Math.PI * pris);
+  homeP.z += 0.1 * Math.sin(Math.PI * pris);
+  chest.worldToLocal(homeP);
+  const r = rt.props.homeOf('doudou')?.rot;
+  homeQ.setFromEuler(euler.set(r?.[0] ?? 0, r?.[1] ?? 0, r?.[2] ?? 0));
+  homeQ.premultiply(chest.getWorldQuaternion(chestQ).invert());
+  o.position.lerpVectors(homeP, o.position, pris);
+  o.quaternion.slerp(homeQ, 1 - pris);
+}
+
+const entre = (t: number, a: number, b: number): number => smooth((t - a) / (b - a));
+/** Avance `x` vers `cible` d'au plus `pas`. */
+const vers = (x: number, cible: number, pas: number): number => (x < cible ? Math.min(cible, x + pas) : Math.max(cible, x - pas));
+
+const sieste: Stage = {
+  program: [{ clip: sieste_installe, secs: 1e6 }],
+  enter(rt) {
+    nap.zzz = 1.5;
+    nap.ferme = nap.pris = nap.cote = nap.borde = 0;
+    bindSoleil(rt);
+    napCurtains(rt, 0);
+  },
+  update(rt) {
+    const p = rt.progress;
+    const a = rt.animator;
+    const debut = rt.t < 1;
+    let c = a.currentClip;
+    if (!SIESTE_CLIPS.includes(c)) return;
+    // Quel clip ? Seule la progression du créneau décide.
+    if (p >= SIESTE_REVEIL_FROM) {
+      if (c === sieste_reveille) {
+        if (a.finished) a.play(sieste_eveille, { fade: 0.5 });
+      } else if (c !== sieste_eveille) {
+        if (debut && p >= SIESTE_REVEIL_FAIT) a.play(sieste_eveille, { fade: 0 });
+        else a.play(sieste_reveille, { fade: debut ? 0 : 0.8 });
+      }
+    } else if (c === sieste_reveille || c === sieste_eveille) {
+      // L'horloge a été reculée (ou la progression du créneau précédent vient d'être corrigée).
+      a.play(p < SIESTE_INSTALLE_MAX ? sieste_installe : sieste_dort, { fade: debut ? 0 : 0.8 });
+    } else if (c === sieste_installe) {
+      if (debut && p >= SIESTE_INSTALLE_MAX) a.play(sieste_dort, { fade: 0 });
+      else if (a.finished) a.play(sieste_dort, { fade: 0.5 });
+    }
+    c = a.currentClip;
+    const t = a.clipTime;
+    const T = SIESTE_T;
+    const installe = c === sieste_installe;
+    const dort = c === sieste_dort;
+    const reveille = c === sieste_reveille;
+
+    // Les rideaux.
+    const ferme = installe ? entre(t, T.fermeFrom, T.fermeTo) : dort ? 1 : reveille ? 1 - entre(t, T.ouvreFrom, T.ouvreTo) : 0;
+    nap.ferme = vers(nap.ferme, ferme, debut ? 1 : rt.dt * 0.9);
+    napCurtains(rt, nap.ferme);
+
+    // Le doudou.
+    const pris = installe ? entre(t, T.prendFrom, T.prendTo) : dort ? 1 : reveille ? 1 - entre(t, T.poseFrom, T.poseTo) : 0;
+    const cote = dort ? entre(t, T.coteFrom, T.coteTo) - entre(t, T.dosFrom, T.dosTo) : 0;
+    nap.pris = vers(nap.pris, pris, debut ? 1 : rt.dt * 2);
+    nap.cote = vers(nap.cote, cote, debut ? 1 : rt.dt * 1.2);
+    napDoudou(rt, nap.pris, nap.cote);
+
+    // La couette remonte quand il s'allonge, se soulève au rythme du sommeil (4,2 s), et fait une bosse
+    // quand il se retourne.
+    const couette = rt.parts.couette;
+    const borde = installe ? entre(t, T.bordeFrom, T.bordeTo) : dort ? 1 : reveille ? 1 - entre(t, T.poseFrom, T.poseTo) : 0;
+    nap.borde = vers(nap.borde, borde, debut ? 1 : rt.dt);
+    if (couette) {
+      const bosse = dort ? Math.sin(Math.PI * clamp01((t - T.coteFrom) / (T.coteTo - T.coteFrom))) + Math.sin(Math.PI * clamp01((t - T.dosFrom) / (T.dosTo - T.dosFrom))) : 0;
+      const souffle = dort || (reveille && t < 3) ? 0.09 : 0.03;
+      couette.scale.y = 1 + 0.2 * nap.borde + souffle * (0.5 + 0.5 * Math.sin((rt.t * Math.PI * 2) / 4.2)) + 0.12 * bosse;
+    }
+
+    // « Zzz » seulement quand il dort.
+    if (dort) {
+      nap.zzz -= rt.dt;
+      if (nap.zzz <= 0) {
+        nap.zzz = 1.5;
+        rt.rig.joints.head.getWorldPosition(tmp);
+        tmp.x += 0.5;
+        tmp.y += 0.33;
+        tmp.z += 0.2;
+        rt.fx.emit('zzz', tmp, { count: 1, scale: 1.2 });
+      }
+    }
+    // « Ahhh ! » : les bras retombent, le soleil entre.
+    if (ahhHit.check(rt, sieste_reveille, T.ahh)) rt.fx.emit('etincelle', aboveHead(rt, tmp, 0.45), { count: 7 });
+  },
+  exit(rt) {
+    setCurtains(rt, 1);
+    if (soleil) {
+      soleil.visible = false;
+      soleil.removeFromParent();
+    }
+    rt.parts.couette?.scale.set(1, 1, 1);
+    rt.props.returnHome('doudou');
+    ahhHit.reset();
+  },
+};
+
+/** Chambre : réveil, s'habiller, pyjama, histoire, dodo, sieste. */
 export const STAGES_CHAMBRE: StageTable = {
   reveil,
   habiller,
   pyjama,
   histoire,
   dormir,
+  sieste,
 };

@@ -8,7 +8,7 @@ import {
   badgeTouchText,
   bubbleTouchText,
   clockTouchText,
-  isNight,
+  isResting,
   reminderText,
   welcomeText,
 } from './phrases.fr';
@@ -27,9 +27,9 @@ export const STALE_MS = 2 * MIN;
 export const NIGHT_GRACE_MS = 1 * MIN;
 /** Un rappel seulement si le créneau en cours dure au moins 30 min. */
 export const REMINDER_MIN_SLOT_MS = 30 * MIN;
-/** Volume de la phrase du dodo. */
+/** Volume de la phrase du dodo et de celle de la sieste. */
 export const SLEEP_VOLUME = 0.6;
-/** Volume des réactions la nuit. */
+/** Volume des réactions la nuit et pendant la sieste. */
 export const NIGHT_TOUCH_VOLUME = 0.5;
 /** Une réaction au toucher toutes les 4 s au plus. */
 export const TOUCH_COOLDOWN_MS = 4000;
@@ -55,8 +55,8 @@ const SILENT = (why: string): Decision => ({ chime: null, text: null, volume: 0,
  *  - rappel : carillon de rappel + « Dans cinq minutes, … » (précédé de « On commence à ranger
  *    les jouets. » si l'on joue), seulement si le créneau en cours dure ≥ 30 min ;
  *  - silence : voix coupée, créneau `annonce: false`, nuit (de dormir + 1 min au réveil, sauf
- *    l'annonce du réveil si `announceWake`), changement découvert plus de 2 min après coup
- *    (sauf en aperçu).
+ *    l'annonce du réveil si `announceWake`), rappel pendant la sieste, changement découvert
+ *    plus de 2 min après coup (sauf en aperçu).
  */
 export function decide(evt: AnnouncerEvent, config: Config, now: Date): Decision {
   if (!config.voice.enabled) return SILENT('voix coupée');
@@ -72,7 +72,7 @@ export function decide(evt: AnnouncerEvent, config: Config, now: Date): Decision
     if (isWake && !config.voice.announceWake) return SILENT('réveil silencieux');
     // Pendant la nuit (le lapin dort depuis plus d'une minute) : rien, sauf le réveil.
     if (cur.activity === 'dormir' && age > NIGHT_GRACE_MS && evt.reason !== 'preview') return SILENT('nuit');
-    const volume = cur.activity === 'dormir' ? SLEEP_VOLUME : 1;
+    const volume = isResting(r) ? SLEEP_VOLUME : 1;
     return { chime: 'annonce', text: announceText(cur.activity, nom), volume, why: 'annonce' };
   }
 
@@ -81,6 +81,8 @@ export function decide(evt: AnnouncerEvent, config: Config, now: Date): Decision
   const slot = r.end.getTime() - r.current.start.getTime();
   if (slot < REMINDER_MIN_SLOT_MS) return SILENT('créneau court');
   if (r.current.activity === 'dormir' && now.getTime() - r.current.start.getTime() > NIGHT_GRACE_MS) return SILENT('nuit');
+  // Le rappel réveillerait les enfants 5 min avant la fin de la sieste.
+  if (r.current.activity === 'sieste') return SILENT('sieste');
   if (!shouldRemind(evt.next)) return SILENT('rappel:false');
   const text = reminderText(evt.next.activity, r.current.activity, nom);
   if (!text) return SILENT('pas de rappel');
@@ -174,7 +176,7 @@ export class Announcer {
     if (t - this.lastTouch < TOUCH_COOLDOWN_MS) return null;
     this.lastTouch = t;
     const text = touchText(target, this.deps.now(), resolved, config);
-    const factor = isNight(resolved) ? NIGHT_TOUCH_VOLUME : 1;
+    const factor = isResting(resolved) ? NIGHT_TOUCH_VOLUME : 1;
     this.lastText = text;
     this.deps.log?.(`toucher ${target} : ${text}`);
     if (this.deps.voice.hasVoice()) {
@@ -190,7 +192,7 @@ export class Announcer {
     const config = this.deps.getConfig();
     if (!config.voice.enabled) return;
     const text = welcomeText(resolved, config.bunnyName);
-    const factor = isNight(resolved) ? NIGHT_TOUCH_VOLUME : 1;
+    const factor = isResting(resolved) ? NIGHT_TOUCH_VOLUME : 1;
     this.lastText = text;
     const my = ++this.seq;
     if (!opts.chimeAlreadyPlayed) await this.deps.chime.play('annonce', factor);

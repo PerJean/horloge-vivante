@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Quality } from '../core/schedule/types';
 import type { RoomId } from '../core/activities/types';
-import type { SkyState } from '../core/sky';
+import { dimByCurtains, type SkyState } from '../core/sky';
 import { ANCHOR_DEFS, P_ECOLE, P_EGLISE, type AnchorDef } from '../core/nav/layout';
 import type { Route } from '../core/director/machine';
 import { Animator } from '../anim/Animator';
@@ -124,6 +124,7 @@ export function createWorld(canvas: HTMLCanvasElement, opts: WorldOptions): Worl
       posture: d.posture,
       standPos: d.approaches[0]?.standPos ?? d.pos,
       parent: d.parent,
+      leap: d.leap,
       nav: true,
     });
   }
@@ -203,14 +204,44 @@ export function createWorld(canvas: HTMLCanvasElement, opts: WorldOptions): Worl
     return { lampPos: keyLamp, nightLightPos: f.nightLightPos };
   };
 
+  const isAway = (room: RoomId | null): room is RoomId => room !== null && (room.startsWith('ecole') || room === 'eglise');
+
+  const applyLights = (sky: SkyState): void => {
+    const room = director.currentRoom();
+    let s = sky;
+    if (nap > 0) {
+      napSky ??= { ...sky };
+      s = dimByCurtains(sky, nap, napSky);
+    }
+    env.applySky(s, isAway(room) ? village.focus(room) : houseFocus(room));
+  };
+
   const applySky = (sky: SkyState): void => {
     const room = director.currentRoom();
     // Au village, la lampe mobile se place dans la classe, la cantine ou l'église.
-    const away = room !== null && (room.startsWith('ecole') || room === 'eglise');
+    const away = isAway(room);
     house.applySky(sky, away ? null : room);
-    env.applySky(sky, away ? village.focus(room) : houseFocus(room));
+    applyLights(sky);
     village.applySky(sky, away ? room : null);
     lastRoom = room;
+  };
+
+  // Sieste : en plein jour, la chambre s'assombrit d'autant que les rideaux sont tirés (fondu doux).
+  const CURTAIN_CLOSED = 2.1;
+  const NAP_FADE_PER_S = 0.8;
+  let nap = 0;
+  /** Placement direct (rechargement, saut d'heure) : pas de fondu. */
+  let napNow = true;
+  let napSky: SkyState | null = null;
+  const updateNap = (dt: number): void => {
+    const x = director.napping ? (parts.rideauG?.scale.x ?? 1) : 1;
+    const goal = Math.min(1, Math.max(0, (x - 1) / (CURTAIN_CLOSED - 1)));
+    if (!lastSky) return;
+    const step = napNow ? 1 : NAP_FADE_PER_S * dt;
+    napNow = false;
+    if (nap === goal) return;
+    nap = goal > nap ? Math.min(goal, nap + step) : Math.max(goal, nap - step);
+    applyLights(lastSky);
   };
 
   const raycaster = new THREE.Raycaster();
@@ -227,6 +258,7 @@ export function createWorld(canvas: HTMLCanvasElement, opts: WorldOptions): Worl
     director,
     setTarget(t, o) {
       director.setTarget(t, o);
+      if (!director.busy) napNow = true;
       if (forced) camera.snapTo(forced);
     },
     tick(now, progress, sky) {
@@ -247,6 +279,7 @@ export function createWorld(canvas: HTMLCanvasElement, opts: WorldOptions): Worl
         const room = director.currentRoom();
         if (room !== lastRoom && room !== null) applySky(lastSky);
       }
+      updateNap(dt);
       fx.update(dt);
       house.update(dt, now);
       village.update(dt, now);

@@ -169,8 +169,10 @@ export type AnchorId =
   | 'cui.evier'
   | 'sal.tapis'
   | 'sal.fauteuil'
+  | 'sal.porte'
   | 'sdb.lavabo'
   | 'sdb.bain'
+  | 'sdb.bord_bain'
   | 'ent.patere'
   | 'ent.porte'
   | 'jar.balancoire'
@@ -215,6 +217,8 @@ export interface AnchorDef {
   facing: 'camera' | 'profil' | 'dos34';
   /** Objet du décor auquel attacher root (balançoire : le siège bouge). */
   parent?: string;
+  /** Hauteur du saut pour y monter et en descendre, s'il faut passer par-dessus un rebord. */
+  leap?: number;
 }
 
 /** Hauteur du centre de la tête au-dessus de root (lapin debout). */
@@ -274,14 +278,24 @@ export const ANCHOR_DEFS: Readonly<Record<AnchorId, AnchorDef>> = {
     pos: [4.7, 0.42, -1.1], rotY: -0.45, room: 'salon', posture: 'sit', seatHeight: 0.42,
     approaches: [at('sal_f', 4.3, 0, -0.55)], shot: 'SALON_FAUTEUIL', facing: 'camera',
   },
+  'sal.porte': {
+    // Près de la porte-fenêtre du jardin (et pas derrière la plante) : il y met et retire son bonnet d'hiver.
+    pos: [4.85, 0, -0.2], rotY: 0, room: 'salon', posture: 'stand', seatHeight: 0,
+    approaches: [at('sal_f', 4.85, 0, -0.2), at('p_pf_in', 4.85, 0, -0.2)], shot: 'SALON_TAPIS', facing: 'camera',
+  },
   'sdb.lavabo': {
     // Sur le marchepied (dessus à 0,25), tourné vers le lavabo du mur gauche mais de ¾ vers la caméra.
     pos: [-5.2, 3.05, -0.9], rotY: -0.55, room: 'sdb', posture: 'stool', seatHeight: 0.25,
     approaches: [at('sdb_lav', -4.75, 2.8, -0.6)], shot: 'SDB_LAVABO', facing: 'camera',
   },
   'sdb.bain': {
-    pos: [-3.55, 2.98, -1.55], rotY: 0, room: 'sdb', posture: 'sit', seatHeight: 0.18,
-    approaches: [at('sdb_c', -3.55, 2.8, -0.9)], shot: 'SDB', facing: 'camera',
+    // Assis dans l'eau jusqu'au ventre, face à la caméra (baignoire : BAIGNOIRE dans house/rooms/sdb.ts).
+    pos: [-3.55, 3.13, -1.52], rotY: 0, room: 'sdb', posture: 'sit', seatHeight: 0.33,
+    approaches: [at('sdb_c', -3.55, 2.8, -0.75)], shot: 'SDB_BAIN', facing: 'camera', leap: 0.58,
+  },
+  'sdb.bord_bain': {
+    pos: [-3.55, 2.8, -0.75], rotY: 0, room: 'sdb', posture: 'stand', seatHeight: 0,
+    approaches: [at('sdb_c', -3.55, 2.8, -0.75)], shot: 'SDB_BAIN', facing: 'camera',
   },
   'ent.patere': {
     pos: [-4.8, 0, -1.35], rotY: 0, room: 'entree', posture: 'stand', seatHeight: 0,

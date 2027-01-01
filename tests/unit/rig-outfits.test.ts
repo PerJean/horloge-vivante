@@ -73,6 +73,17 @@ describe('tenues par coques partagées', () => {
     expect(shown(rig, 'tenue:noeudPapillon')).toBe(true);
   });
 
+  it('bain : sans habits, puis tout revient', () => {
+    const rig = createBunny();
+    expect(shown(rig, 'tenue:poitrail')).toBe(false);
+    rig.setOutfit('bain');
+    expect(shown(rig, 'tenue:poitrail')).toBe(true);
+    for (const n of ['tenue:corps', 'tenue:mancheG', 'tenue:poignetG', 'tenue:noeudPapillon', 'tenue:bonnetNuit']) expect(shown(rig, n), n).toBe(false);
+    rig.setOutfit('jour');
+    expect(shown(rig, 'tenue:poitrail')).toBe(false);
+    for (const n of ['tenue:corps', 'tenue:mancheG']) expect(shown(rig, n), n).toBe(true);
+  });
+
   it('accessoires : cartable sur la prise du dos, hiver (bonnet + écharpe), chapeau de paille', () => {
     const rig = createBunny();
     rig.setOutfit('jour', { backpack: true });

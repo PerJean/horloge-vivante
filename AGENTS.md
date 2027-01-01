@@ -35,7 +35,7 @@ npm run shots                     # planche des scènes clés ; exige le serveur
 ```
 
 - `npm run e2e` réutilise un serveur déjà ouvert sur 4173 (`reuseExistingServer`). S'il en reste un, tu testes l'ancienne version : arrête-le d'abord.
-- `npm run typecheck`, `npm test` et `npm run shots` sont indépendants, lance-les en parallèle. L'e2e est le plus long (environ 1 min 30 avec 4 workers), en rendu logiciel gourmand : lance-le seul.
+- `npm run typecheck`, `npm test` et `npm run shots` sont indépendants, lance-les en parallèle. L'e2e est le plus long (environ 2 min avec 4 workers), en rendu logiciel gourmand : lance-le seul.
 - La CI (`.github/workflows/deploy.yml`) lance les tests unitaires et la construction, **pas l'e2e**. Lance-le toi-même avant une mise en ligne.
 
 ## Le chemin de l'heure jusqu'au geste
@@ -55,7 +55,7 @@ TimeSource → Ticker (1 Hz) → resolveAt(planning, now) → targetAt() → Dir
 | Étapes d'une transition (finir, coucou, ranger, marcher) | `src/core/director/machine.ts` décide, `src/scene/Director.ts` exécute |
 | Programme, objets, particules, autres personnages | `src/scene/stages/<groupe>.ts`, voir le tableau suivant |
 | Gestes | `src/anim/clips/<groupe>.ts`, plus `dents`, `repas` et `generic` |
-| Tenues | `src/characters/outfits.ts` (dessin), `outfitAt` dans `schedule/resolve.ts` (choix) |
+| Tenues | `src/characters/outfits.ts` (dessin), `outfitAt` dans `schedule/resolve.ts` (choix), `src/core/season.ts` (bonnet et écharpe de novembre à mars) |
 | Ancres et plan de la maison | `src/core/nav/layout.ts` ; école et église : `src/scene/village/layout.ts` |
 | Plans de caméra | `src/scene/house/shots.ts` ; école et église : `src/scene/village/` |
 | Décor et objets | `src/scene/house/rooms/`, `house/garden.ts`, `src/scene/props/` |
@@ -67,7 +67,8 @@ Les noms des groupes sont trompeurs, voici ce qu'ils contiennent :
 
 | Groupe | Activités |
 |---|---|
-| `chambre` | réveil, habiller, pyjama, histoire, dormir |
+| `chambre` | réveil, habiller, pyjama, histoire, dormir, sieste |
+| `bain` | bain |
 | `cuisine` | petit-déj, goûter, déjeuner, dîner, **et les dents** (clips dans `clips/dents.ts`) |
 | `jeux` | jouer, lire, temps libre, **et jouer dehors** (tout le jardin) |
 | `dehors` | école, cantine, église. **Pas le jardin** |
@@ -116,9 +117,9 @@ Puis **ouvre l'image et regarde-la**. `shots/` est ignoré par git.
 1. l'identifiant dans `ACTIVITY_IDS` (`core/activities/types.ts`). Il est enregistré sur la tablette : ne renomme jamais un identifiant existant ;
 2. sa fiche dans `registry.ts` ;
 3. son picto dans `src/ui/icons.ts`, un dessin unique (testé) ;
-4. au besoin une ancre dans `nav/layout.ts` et un plan dans `house/shots.ts` (les deux noms ne sont pas vérifiés, voir les pièges) ;
+4. au besoin une ancre dans `nav/layout.ts` et un plan dans `house/shots.ts` (le nom de l'ancre n'est pas vérifié, voir les pièges) ;
 5. ses clips, puis sa mise en scène dans la table `STAGES_*` du groupe. Sans mise en scène, il joue le repos de la posture de l'ancre (debout, assis, endormi), sans erreur ;
-6. si elle figure dans le planning par défaut, un cas dans `CASES` de `tests/e2e/horloge.spec.ts` et un horaire dans `scripts/shots.mjs`. Sinon, filme-la avec `&activity=<id>` : ne l'ajoute pas à `defaults.ts` juste pour la tester.
+6. si elle figure dans le planning par défaut, un cas dans `CASES` de `tests/e2e/horloge.spec.ts` et un horaire dans `scripts/shots.mjs`. Sinon, un cas dans `OPTIONS` du même fichier, et filme-la avec `&activity=<id>` : ne l'ajoute pas à `defaults.ts` juste pour la tester.
 
 **Faire autre chose pendant une partie d'un créneau** (une phase d'école, un coin du jardin, les cierges) : ce n'est pas une nouvelle activité. Choisis la phase selon l'heure, dans `schoolDay.ts` pour l'école ou dans `targetAt` ailleurs, donne-lui une **ancre différente** (voir `Target.key` dans les pièges), puis choisis sa mise en scène dans la table `STAGES_*`. Complète `MOMENTS` dans le test du groupe.
 
@@ -128,9 +129,9 @@ Puis **ouvre l'image et regarde-la**. `shots/` est ignoré par git.
 - jeux et jardin : `rt.props.attach` dans `stages/jeux.ts` ;
 - école et église : pas dans cette bibliothèque. Les objets y sont fabriqués dans `stages/dehors.ts` (modèle à suivre : `makePencil`). Les autres personnages n'ont pas non plus accès aux objets de la maison.
 
-**Changer ou ajouter une tenue** : `OUTFIT_IDS` (`core/activities/types.ts`) et `looksFor` (`characters/outfits.ts`). `outfitAt` garde la dernière tenue fixée par un créneau ou une activité : `keep` ne veut pas dire « tenue de base ».
+**Changer ou ajouter une tenue** : `SLOT_OUTFIT_IDS` (`core/activities/types.ts`) et `looksFor` (`characters/outfits.ts`). `outfitAt` garde la dernière tenue fixée par un créneau ou une activité : `keep` ne veut pas dire « tenue de base ». Une tenue qui ne dure que son propre créneau, comme `bain` (sans habits), va seulement dans `OUTFIT_IDS` et demande une exception dans `outfitAt`, et une autre dans `targetAt` pour `&activity=`.
 
-Un accessoire qui dépend de l'heure ou du mois suit le chemin du cartable (`backpack`) : `Target` (`staging.ts`), puis les trois `setOutfit` du lapin dans le Director (`snapTo`, `enter`, `stepOutfit`). Dans `enter`, ajoute-le **aussi à la condition `if`** qui précède l'appel, sinon il n'apparaît qu'en placement direct. Pour qu'il soit mis avant le trajet et non à l'arrivée, ajoute-le à `Situation` et à `needOutfit` dans `director/machine.ts`.
+Un accessoire qui dépend de l'heure ou du mois suit le chemin du cartable (`backpack`) et du bonnet d'hiver (`winter`) : `Target` (`staging.ts`), puis les trois `setOutfit` du lapin dans le Director (`snapTo`, `enter`, `stepOutfit`). Dans `enter`, ajoute-le **aussi à la condition `if`** qui précède l'appel, sinon il n'apparaît qu'en placement direct. Pour qu'il soit mis avant le trajet et non à l'arrivée, ajoute-le à `Situation` et aux étapes de `planTransition` dans `director/machine.ts`. `setOutfit` remet à zéro tout accessoire non cité : une mise en scène qui rhabille un autre personnage doit donc lui repasser son `winter` (voir `courStage`).
 
 **Recadrer un plan** : dans `house/shots.ts`, `w × h` est le rectangle qui doit tenir dans la zone laissée libre par l'interface. En portrait c'est presque toujours `w` qui limite : quelqu'un de coupé sur les côtés demande un `w` plus grand. Vérifie qui d'autre utilise ce plan.
 
@@ -148,10 +149,11 @@ Un accessoire qui dépend de l'heure ou du mois suit le chemin du cartable (`bac
 
 - Un créneau s'écrit `{ t: '20:00', a: 'dents' }`, pas `at` / `activity`.
 - **`Target.key` vaut `activité|ancre`, rien d'autre.** Changer le plan, la phase ou la mise en scène en cours de créneau sans changer l'ancre ne produit rien sur la tablette, alors que tout paraît juste avec `snap=1`. Donne une autre ancre, ou ajoute l'élément à la clé.
-- **Un nom d'ancre ou de plan mal écrit ne provoque aucune erreur à l'exécution.** Ancre inconnue : le lapin s'assoit sur le tapis du salon (`anchorOrHome`), et seuls les tests qui couvrent cette activité le voient. Plan inconnu : la caméra ne se place pas, et aucun test ne le voit. Contrôle `getState().world.room` et `.shot` (`null` = plan inconnu) ; `.anchor` répète le nom demandé, même faux.
+- **Un nom d'ancre ou de plan mal écrit ne provoque aucune erreur à l'exécution.** Ancre inconnue : le lapin s'assoit sur le tapis du salon (`anchorOrHome`), et seuls les tests qui couvrent cette activité le voient. Plan inconnu : la caméra ne se place pas (un test de `director-runtime.test.ts` vérifie les plans du registre et ceux d'une semaine du planning par défaut). Contrôle `getState().world.room` et `.shot` (`null` = plan inconnu) ; `.anchor` répète le nom demandé, même faux.
 - Le `plan` du registre est remplacé dans `targetAt` pour le petit-déj, le goûter, le déjeuner hors dimanche, le jardin, l'école, la cantine et les cierges. L'`ancre` l'est aussi pour les quatre derniers. Toute activité de zone `ecole` reçoit l'ancre, le plan et la pièce de sa phase. Si ton changement n'a aucun effet, regarde là.
 - Ce qu'un `enter` ou un `update` change dans le décor, `exit` doit le remettre en place. Il est aussi appelé lors d'un placement direct ou d'un saut d'heure, **mais pas** quand la 3D est reconstruite (03:00, contexte WebGL perdu). Un maillage peut être gardé dans une variable de module, à condition que `enter` le raccroche à la scène reçue dans `rt` et remette son état à zéro.
 - Toucher le lapin interrompt le clip, puis `resumeAfterLaugh` le reprend au même instant. Une mise en scène qui suit le temps du clip doit supporter cette coupure : teste avec `TOUCHE`.
+- Une ancre entourée d'un rebord (la baignoire) a besoin de `leap`, la hauteur du saut, dans `nav/layout.ts` : les petits bonds ordinaires (0,13 u au plus) feraient traverser la paroi.
 - Les clips génériques sont pensés debout : utilise `onPosture(clip, 'sit')` ou `once(clip, 'sit')` pour un lapin assis.
 - Un nom d'objet mal écrit laisse la patte **vide**, sans erreur. Cinq noms seulement ont un objet factice de secours (`anim/fallbackProps.ts`).
 - Lampe du soir trop proche = personnages brûlés. Après un réglage, revois 19:15 (dîner), 19:50 et 20:05. La salle de bain en est exclue exprès.
@@ -164,8 +166,8 @@ Un accessoire qui dépend de l'heure ou du mois suit le chemin du cartable (`bac
 Ne t'y fie pas, et ne le présente pas comme existant :
 
 - **Jours fériés et vacances scolaires** : inconnus. Les parents saisissent une période ou « Aujourd'hui pas d'école » dans l'écran parent.
-- **Bain et sieste** : dans le registre et proposés aux parents, mais sans mise en scène. Au bain, le lapin reste au repos, tout habillé. À la sieste, il dort dans son lit, ce qui passe.
-- **Tenue d'hiver et chapeau de paille** : dessinés dans `outfits.ts`, jamais activés par la scène. Le lapin joue dehors en marinière en janvier. `Target.month` existe mais ne sert à rien. Seul décor de saison : le sapin du salon, en décembre et jusqu'au 6 janvier. Pas de météo.
+- **Bain et sieste** : animés, mais absents du planning par défaut, donc invisibles tant que les parents ne les ajoutent pas dans l'onglet Planning. Pour les voir : `&activity=bain` ou `&activity=sieste`.
+- **Chapeau de paille** : dessiné dans `outfits.ts`, jamais activé par la scène. `Target.month` existe mais ne sert à rien. Décor de saison : le sapin du salon, en décembre et jusqu'au 6 janvier, et rien d'autre. Le jardin reste vert en janvier, sans neige ni météo.
 - **`variante`** dans un créneau : conservée, mais ignorée. Le repas en famille du midi dépend du dimanche (`target.dow === 0`).
 - **`planning.json`** : `loadConfig` sait le lire, mais `App.ts` ne le lui passe jamais.
 - **Vraie tablette** : fluidité, chauffe et voix n'y ont pas été mesurées. Les captures viennent d'un rendu logiciel sur PC et ne prouvent rien sur la performance.

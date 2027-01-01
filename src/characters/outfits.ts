@@ -55,6 +55,8 @@ function dots(bg: string, dt: string): THREE.Material {
 }
 
 interface Look {
+  /** Faux : sans habits (bain), on voit la fourrure. */
+  shell: boolean;
   top: THREE.Material;
   bottom: THREE.Material;
   sleeves: THREE.Material | null;
@@ -70,6 +72,7 @@ function looksFor(p: CritterParams): Record<OutfitId, Look> {
   const topMat = cl.topStripe ? stripes(cl.top, cl.topStripe) : cl.topDots ? dots(cl.top, cl.topDots) : solid(cl.top);
   const bottomMat = cl.bottom ? solid(cl.bottom) : topMat;
   const jour: Look = {
+    shell: true,
     top: topMat,
     bottom: bottomMat,
     sleeves: cl.sleeves ? topMat : null,
@@ -84,7 +87,10 @@ function looksFor(p: CritterParams): Record<OutfitId, Look> {
     jour,
     // Le dimanche : la même tenue, avec un nœud papillon (sauf pour les dames, sans tablier).
     dimanche: { ...jour, bowtie: !p.lashes, apron: false },
+    // Au bain : sans habits.
+    bain: { ...jour, shell: false, sleeves: null, apron: false },
     pyjama: {
+      shell: true,
       top: pj,
       bottom: pj,
       sleeves: pj,
@@ -169,6 +175,17 @@ export function buildOutfits(
   bodyShell.name = 'tenue:corps';
   joints.body.add(bodyShell);
   meshes.push(bodyShell);
+
+  // ── Poitrail clair, visible seulement sans habits (au bain).
+  let bib: THREE.Mesh | null = null;
+  if (!p.adult) {
+    const mb = new MeshBuilder();
+    mb.sphere(1, p.colors.furLight, { pos: [0, 0.03, 0.105], scale: [0.185, 0.225, 0.172] }, 18, 12);
+    bib = new THREE.Mesh(mb.geometry(), vertexToon('critter'));
+    bib.name = 'tenue:poitrail';
+    joints.body.add(bib);
+    meshes.push(bib);
+  }
 
   // ── Tablier (devant seulement), par-dessus la robe.
   let apron: THREE.Mesh | null = null;
@@ -367,6 +384,8 @@ export function buildOutfits(
 
   const apply = (): void => {
     const lk = looks[current];
+    bodyShell.visible = lk.shell;
+    if (bib) bib.visible = !lk.shell;
     (bodyShell.material as THREE.Material[])[0] = lk.top;
     (bodyShell.material as THREE.Material[])[1] = lk.bottom;
     for (const s of sleeves) {

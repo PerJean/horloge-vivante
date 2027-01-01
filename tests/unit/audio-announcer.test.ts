@@ -265,3 +265,23 @@ describe('Announcer (carillon, 250 ms, phrase ; anti-rebond des touchers)', () =
     expect(calls).toEqual(['chime:rappel@1']);
   });
 });
+
+describe('sieste', () => {
+  // Mercredi : sieste de 13:00 à 14:30, puis jeux dehors.
+  const c = cfg((x) => {
+    const slots = x.planning.templates.maison!.slots;
+    slots.splice(slots.findIndex((s) => s.t === '13:00'), 1, { t: '13:00', a: 'sieste' }, { t: '14:30', a: 'jouer_dehors' });
+  });
+
+  it('annoncée doucement', () => {
+    const now = at(13, 13, 0, 1);
+    expect(decide(change(now, 'tick', c), c, now)).toMatchObject({ chime: 'annonce', text: 'C’est l’heure de la sieste. Chut…', volume: SLEEP_VOLUME });
+  });
+
+  it('pas de rappel 5 min avant la fin, mais la suite est annoncée normalement', () => {
+    const avant = at(13, 14, 25);
+    expect(decide(reminder(avant, c), c, avant)).toMatchObject({ chime: null, text: null, why: 'sieste' });
+    const fin = at(13, 14, 30, 1);
+    expect(decide(change(fin, 'tick', c), c, fin)).toMatchObject({ chime: 'annonce', volume: 1 });
+  });
+});

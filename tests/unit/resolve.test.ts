@@ -111,6 +111,16 @@ describe('outfitAt', () => {
     expect(outfitAt(P, lun(19, 50))).toBe('pyjama');
     expect(outfitAt(P, lun(23, 0))).toBe('pyjama');
   });
+
+  it('le bain ne déshabille que pendant son créneau', () => {
+    const p = structuredClone(P);
+    const slots = p.templates.ecole!.slots;
+    slots.splice(slots.findIndex((s) => s.t === '18:00'), 1, { t: '18:00', a: 'bain' }, { t: '18:30', a: 'lire' });
+    expect(outfitAt(p, lun(17, 59))).toBe('jour');
+    expect(outfitAt(p, lun(18, 0))).toBe('bain');
+    expect(outfitAt(p, lun(18, 29, 59))).toBe('bain');
+    expect(outfitAt(p, lun(18, 30))).toBe('jour');
+  });
 });
 
 describe('slotsInWindow', () => {

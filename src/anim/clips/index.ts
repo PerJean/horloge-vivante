@@ -14,6 +14,7 @@ import {
   yawn,
 } from './generic';
 import { eatSpoon } from './repas';
+import { CLIPS_BAIN } from './bain';
 import { CLIPS_CHAMBRE } from './chambre';
 import { CLIPS_CUISINE } from './cuisine';
 import { CLIPS_DEHORS } from './dehors';
@@ -43,6 +44,7 @@ export type ClipName = keyof typeof CLIPS;
 export const ALL_CLIPS: Readonly<Record<string, ClipDef>> = {
   ...CLIPS,
   ...CLIPS_CHAMBRE,
+  ...CLIPS_BAIN,
   ...CLIPS_CUISINE,
   ...CLIPS_JEUX,
   ...CLIPS_DEHORS,
