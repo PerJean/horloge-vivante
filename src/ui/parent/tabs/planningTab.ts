@@ -1,5 +1,6 @@
 /**
  * Onglet Planning : modèles de journée, semaine, exceptions et vacances.
+ * Les sorties datées sont dans sortiesView.ts.
  * Toutes les modifications passent par les fonctions pures d'editPlanning.ts et restent
  * dans le brouillon jusqu'à « Enregistrer » (sauf « Aujourd'hui pas d'école », immédiat).
  */
@@ -47,6 +48,7 @@ import { longDateFr, nextWeekdayAt, parseYmd, rangeDays, rangeLabel, rangeStatus
 import { pictoBadge } from '../picto';
 import { openActivityPicker, openConfirm, openTimePicker, slotConflict } from '../sheets';
 import type { PlanningView } from '../types';
+import { sortiesView } from './sortiesView';
 
 /** Ordre d'affichage des modèles : ceux d'origine d'abord, puis les autres par nom. */
 export function templateOrder(p: Planning): string[] {
@@ -95,6 +97,7 @@ export function planningTab(ctx: PanelCtx): TabView {
       warns: tplFlags.filter((i) => i.level === 'attention').length,
     },
     { id: 'semaine', label: 'Semaine', errors: 0, warns: 0 },
+    { id: 'sorties', label: 'Sorties', errors: 0, warns: 0 },
     {
       id: 'exceptions',
       label: 'Vacances et exceptions',
@@ -124,6 +127,7 @@ export function planningTab(ctx: PanelCtx): TabView {
 
   let body: Node[];
   if (ctx.ui.planningView === 'semaine') body = weekView(ctx, p);
+  else if (ctx.ui.planningView === 'sorties') body = sortiesView(ctx, p);
   else if (ctx.ui.planningView === 'exceptions') body = exceptionsView(ctx, p, v.general);
   else body = templatesView(ctx, p, v.templates);
   return { nodes: [seg, ...body] };

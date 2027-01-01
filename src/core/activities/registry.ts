@@ -109,6 +109,12 @@ const DEFS: ActivityDef[] = [
     phrase: 'C’est l’heure de la sieste. Chut…', rappel: 'c’est la sieste', annonce: true, optionnelle: true,
     choisissable: true,
   },
+  {
+    // Datée, jamais dans un modèle de journée : voir core/activities/sorties.ts (mots, couleurs, phrases).
+    id: 'sortie', mot: 'Sortie', groupe: 'la sortie', couleur: '#9A7BC8',
+    zone: 'sortie', piece: 'route', ancre: 'rte.arret', plan: 'ROUTE_ARRET', tenue: 'jour', fps: 24,
+    phrase: 'C’est l’heure de partir !', rappel: 'on part', annonce: true, choisissable: false,
+  },
 ];
 
 const BY_ID = new Map<ActivityId, ActivityDef>(DEFS.map((d) => [d.id, d]));

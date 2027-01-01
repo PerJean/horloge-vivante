@@ -44,7 +44,7 @@ export class NextBubble {
   }
 
   update(m: BubbleModel, now: Date): void {
-    const key = `${m.id}|${m.night ? 1 : 0}`;
+    const key = `${m.id}|${m.mot}|${m.night ? 1 : 0}`;
     if (key !== this.idKey) {
       this.idKey = key;
       this.picto.innerHTML = pictoSvg(m.id);

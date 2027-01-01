@@ -1,16 +1,18 @@
 import { activity } from '../core/activities/registry';
 import type { ActivityId, OutfitId, RoomId, Zone } from '../core/activities/types';
-import { occurrencesOfDay, outfitAt } from '../core/schedule/resolve';
+import { outfitAt, previousOccurrence } from '../core/schedule/resolve';
+import type { GenreSortie } from '../core/activities/sorties';
 import { schoolPhase, type SchoolPhase } from '../core/schedule/schoolDay';
-import type { Occurrence, Planning, Resolved } from '../core/schedule/types';
+import type { Planning, Resolved } from '../core/schedule/types';
 import { isWinterMonth } from '../core/season';
-import { addDays } from '../core/time/civil';
+import { parseLocal } from '../core/time/civil';
 import type { Posture } from './contracts';
 import { STAGES_BAIN } from './stages/bain';
 import { STAGES_CHAMBRE } from './stages/chambre';
 import { STAGES_CUISINE } from './stages/cuisine';
 import { STAGES_DEHORS } from './stages/dehors';
 import { STAGES_JEUX } from './stages/jeux';
+import { STAGES_SORTIE } from './stages/sortie';
 import { idle, type Stage, type StageTable } from './stages/types';
 
 export { idleFor, onPosture } from './stages/types';
@@ -20,7 +22,7 @@ export type { ExtraSpec, FxSpec, ProgramItem, Stage, StageContext, StageRuntime,
  * MISE EN SCÈNE : où est le lapin et ce qu'il fait (ancre, plan, programme de clips, objets posés,
  * particules, autres personnages). Tout se déduit de (heure, planning) : aucune mémoire cachée.
  *
- * Les mises en scène sont rangées par groupe dans scene/stages/ (chambre, bain, cuisine, jeux, dehors) ;
+ * Les mises en scène sont rangées par groupe dans scene/stages/ (chambre, bain, cuisine, jeux, dehors, sortie) ;
  * leurs clips dans anim/clips/ (fichier du même nom).
  */
 
@@ -34,7 +36,7 @@ export interface Target {
   room: RoomId;
   outfit: OutfitId;
   backpack: boolean;
-  /** Bonnet et écharpe à cet endroit : dehors (jardin, cour de l'école), en hiver. */
+  /** Bonnet et écharpe à cet endroit : dehors (jardin, cour de l'école, voiture découverte), en hiver. */
   winter: boolean;
   /** C'est l'hiver : bonnet et écharpe aussi sur les chemins. */
   cold: boolean;
@@ -43,6 +45,8 @@ export interface Target {
   fps: number;
   /** Phase de la journée d'école (null hors école). */
   phase: SchoolPhase | null;
+  /** Ce que montre la pancarte de la voiture (null hors sortie). */
+  sortie: GenreSortie | null;
   /** Jour de la semaine (0 = dimanche) et mois (0 = janvier) : famille le dimanche, saisons. */
   dow: number;
   month: number;
@@ -50,7 +54,7 @@ export interface Target {
 
 // ───────────────────────────── Mises en scène par activité ─────────────────────────────
 
-const TABLES: StageTable[] = [STAGES_CHAMBRE, STAGES_BAIN, STAGES_CUISINE, STAGES_JEUX, STAGES_DEHORS];
+const TABLES: StageTable[] = [STAGES_CHAMBRE, STAGES_BAIN, STAGES_CUISINE, STAGES_JEUX, STAGES_DEHORS, STAGES_SORTIE];
 
 /** Mise en scène d'une activité (repli : repos dans la posture de l'ancre). */
 export function stageOf(target: Target, posture: Posture): Stage {
@@ -72,14 +76,17 @@ const SCHOOL: Record<SchoolPhase, { anchor: string; shot: string; room: RoomId }
   cantine: { anchor: 'eco.cantine', shot: 'ECOLE_CANTINE', room: 'ecole_cantine' },
 };
 
-/** Occurrence précédente (la veille si c'est le premier créneau du jour). */
-export function previousOccurrence(planning: Planning, occ: Occurrence): Occurrence | null {
-  if (occ.index > 0) {
-    const day = occurrencesOfDay(planning, occ.day);
-    return day[occ.index - 1] ?? null;
-  }
-  const prev = occurrencesOfDay(planning, addDays(occ.day, -1));
-  return prev[prev.length - 1] ?? null;
+/** Une sortie commence et finit en voiture : 10 min au plus, un tiers du temps pour une sortie courte. */
+const ROULE_MIN = 10;
+function etapeSortie(r: Resolved, now: Date): { anchor: string; shot: string } {
+  if (r.nuit) return { anchor: 'rte.dodo', shot: 'ROUTE_VOITURE' };
+  const s = r.current.sortie;
+  const de = (s && parseLocal(s.de)) ?? r.current.start;
+  const a = (s && parseLocal(s.a)) ?? r.end;
+  const roule = Math.min(ROULE_MIN * 60_000, (a.getTime() - de.getTime()) / 3);
+  const t = now.getTime();
+  if (t - de.getTime() < roule || a.getTime() - t <= roule) return { anchor: 'rte.volant', shot: 'ROUTE_VOITURE' };
+  return { anchor: 'rte.arret', shot: 'ROUTE_ARRET' };
 }
 
 /** Jeux dehors : on change de coin du jardin toutes les 15 minutes (balançoire, potager, bac à sable). */
@@ -109,14 +116,16 @@ export function targetAt(planning: Planning, r: Resolved, now: Date): Target {
   const slotMs = r.end.getTime() - r.current.start.getTime();
   const cierges = def.id === 'eglise' && slotMs >= 40 * 60_000 && r.remainingMs <= 12 * 60_000;
   const coin = def.id === 'jouer_dehors' ? coinDuJardin(r, now) : null;
-  const anchor = school?.anchor ?? coin?.anchor ?? (cierges ? 'egl.cierges' : def.ancre);
+  const etape = def.id === 'sortie' ? etapeSortie(r, now) : null;
+  const anchor = etape?.anchor ?? school?.anchor ?? coin?.anchor ?? (cierges ? 'egl.cierges' : def.ancre);
   // À table, plan plus serré quand il mange seul ; plan large le dimanche midi et au dîner, en famille.
   const seul = def.id === 'petit_dej' || def.id === 'gouter' || (def.id === 'dejeuner' && now.getDay() !== 0);
-  const shot = school?.shot ?? coin?.shot ?? (cierges ? 'EGLISE_CIERGES' : seul ? 'CUISINE_SEUL' : def.plan);
+  const shot = etape?.shot ?? school?.shot ?? coin?.shot ?? (cierges ? 'EGLISE_CIERGES' : seul ? 'CUISINE_SEUL' : def.plan);
   const room = school?.room ?? def.piece;
   const cold = isWinterMonth(now.getMonth());
   return {
-    key: `${def.id}|${anchor}`,
+    // Deux sorties à la suite : même ancre, mais la pancarte change.
+    key: `${def.id}|${anchor}${r.current.sortie && etape ? `|${r.current.sortie.id}` : ''}`,
     activity: def.id,
     anchor,
     zone: def.zone,
@@ -124,11 +133,12 @@ export function targetAt(planning: Planning, r: Resolved, now: Date): Target {
     // Le bain se prend toujours sans habits, même forcé par l'URL hors de son créneau.
     outfit: def.tenue === 'bain' ? 'bain' : outfitAt(planning, now),
     backpack: def.zone === 'ecole' && phase !== 'cantine' && phase !== 'classe' && phase !== 'recre',
-    winter: cold && (room === 'jardin' || room === 'ecole_cour'),
+    winter: cold && (room === 'jardin' || room === 'ecole_cour' || room === 'route'),
     cold,
     shot,
     fps: def.fps,
     phase,
+    sortie: etape ? (r.current.sortie?.genre ?? 'autre') : null,
     dow: now.getDay(),
     month: now.getMonth(),
   };

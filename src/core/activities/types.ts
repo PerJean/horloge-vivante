@@ -19,6 +19,7 @@ export const ACTIVITY_IDS = [
   'temps_libre',
   'bain',
   'sieste',
+  'sortie',
 ] as const;
 export type ActivityId = (typeof ACTIVITY_IDS)[number];
 
@@ -30,7 +31,7 @@ export const OUTFIT_IDS = [...SLOT_OUTFIT_IDS, 'bain'] as const;
 export type OutfitId = (typeof OUTFIT_IDS)[number];
 
 /** Grandes zones du petit monde : changer de zone = trajet dehors. */
-export type Zone = 'maison' | 'jardin' | 'ecole' | 'eglise';
+export type Zone = 'maison' | 'jardin' | 'ecole' | 'eglise' | 'sortie';
 
 export type RoomId =
   | 'entree'
@@ -42,7 +43,8 @@ export type RoomId =
   | 'ecole_classe'
   | 'ecole_cantine'
   | 'ecole_cour'
-  | 'eglise';
+  | 'eglise'
+  | 'route';
 
 export interface ActivityDef {
   id: ActivityId;

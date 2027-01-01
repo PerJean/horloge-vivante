@@ -1,7 +1,8 @@
 import { isActivityId } from '../core/activities/registry';
 import type { ActivityId } from '../core/activities/types';
 import { addDays, atTime, startOfDay } from '../core/time/civil';
-import type { DayKey, Quality } from '../core/schedule/types';
+import type { DayKey, Quality, Sortie } from '../core/schedule/types';
+import { parseSorties } from '../core/schedule/validate';
 import { DAY_KEYS } from '../core/schedule/types';
 
 /**
@@ -29,12 +30,19 @@ export interface DebugParams {
   camera: string | null;
   dev: string | null;
   parent: boolean;
+  /** Sortie simulée, non enregistrée : ?sortie=docteur,2027-01-11T14:00,2027-01-11T16:00[,mot]. */
+  sortie: Sortie | null;
 }
 
 function num(v: string | null): number | null {
   if (v === null || v === '') return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
+}
+
+function parseSortie(v: string | null): Sortie | null {
+  const [genre, de, a, mot] = (v ?? '').split(',');
+  return parseSorties([{ id: 'url', genre, de, a, mot }])[0] ?? null;
 }
 
 export function parseParams(search: string, today: Date = new Date()): DebugParams {
@@ -82,5 +90,6 @@ export function parseParams(search: string, today: Date = new Date()): DebugPara
     camera: q.get('camera'),
     dev: q.get('dev'),
     parent: q.get('parent') === '1',
+    sortie: parseSortie(q.get('sortie')),
   };
 }

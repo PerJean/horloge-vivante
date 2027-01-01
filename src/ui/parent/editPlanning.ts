@@ -7,9 +7,9 @@ import { activity } from '../../core/activities/registry';
 import type { ActivityId } from '../../core/activities/types';
 import { defaultPlanning } from '../../core/schedule/defaults';
 import { templateIdFor } from '../../core/schedule/resolve';
-import type { DateException, DayKey, Planning, Slot, Template } from '../../core/schedule/types';
-import { validateTemplate, type Issue } from '../../core/schedule/validate';
-import { minutesOf, parseHHMM, ymd } from '../../core/time/civil';
+import type { DateException, DayKey, Planning, Slot, Sortie, Template } from '../../core/schedule/types';
+import { parseSorties, SORTIES_MAX, validateTemplate, type Issue } from '../../core/schedule/validate';
+import { addDays, minutesOf, parseHHMM, parseLocal, ymd } from '../../core/time/civil';
 
 export type { Issue };
 
@@ -79,7 +79,12 @@ function cloneTemplate(t: Template): Template {
 export function clonePlanning(p: Planning): Planning {
   const templates: Record<string, Template> = {};
   for (const [id, t] of Object.entries(p.templates)) templates[id] = cloneTemplate(t);
-  return { week: { ...p.week }, templates, exceptions: p.exceptions.map((e) => ({ ...e })) };
+  return {
+    week: { ...p.week },
+    templates,
+    exceptions: p.exceptions.map((e) => ({ ...e })),
+    ...(p.sorties?.length ? { sorties: p.sorties.map((s) => ({ ...s })) } : {}),
+  };
 }
 
 /** Tri stable par heure. */
@@ -339,6 +344,35 @@ export function removePastExceptions(p: Planning, today: Date): Planning {
   const key = ymd(today);
   const kept = p.exceptions.filter((e) => e.to >= key);
   return kept.length === p.exceptions.length ? p : { ...p, exceptions: kept };
+}
+
+// ---------------------------------------------------------------------------
+// Sorties (courses, docteur, vacances…)
+
+/** Ce qui empêche d'ajouter cette sortie, ou null. */
+export function sortieError(de: string, a: string, now: Date): string | null {
+  const d = parseLocal(de);
+  const r = parseLocal(a);
+  if (!d || !r) return 'Choisissez les dates et les heures.';
+  if (r.getTime() <= d.getTime()) return 'Le retour doit être après le départ.';
+  if (r.getTime() <= now.getTime()) return 'Cette sortie est déjà passée.';
+  return null;
+}
+
+/** Ajoute une sortie, rangée par date. Celles finies depuis plus d'un mois sont oubliées au passage. */
+export function addSortie(p: Planning, s: Omit<Sortie, 'id'>, now: Date): Planning {
+  const all = p.sorties ?? [];
+  let n = 1;
+  while (all.some((x) => x.id === `s${n}`)) n++;
+  const clean = parseSorties([{ ...s, id: `s${n}` }])[0];
+  if (!clean) return p;
+  const limite = `${ymd(addDays(now, -31))}T00:00`;
+  const sorties = [...all.filter((x) => x.a >= limite), clean].sort((x, y) => x.de.localeCompare(y.de)).slice(-SORTIES_MAX);
+  return { ...p, sorties };
+}
+
+export function removeSortie(p: Planning, id: string): Planning {
+  return { ...p, sorties: (p.sorties ?? []).filter((s) => s.id !== id) };
 }
 
 /** Le modèle contient-il un créneau « école » ? */

@@ -1,11 +1,13 @@
-import { activity } from './activities/registry';
+import { ficheOf, type PictoId } from './activities/sorties';
 import type { ActivityId } from './activities/types';
 import { slotsInWindow } from './schedule/resolve';
-import type { Planning } from './schedule/types';
+import type { Occurrence, Planning } from './schedule/types';
 
 export interface DialArc {
   activity: ActivityId;
   color: string;
+  /** Dessin à poser sur le secteur (absent : celui de l'activité). */
+  picto?: PictoId;
   /** Angles en degrés, 0 = midi (12), sens horaire. */
   a0: number;
   a1: number;
@@ -35,20 +37,20 @@ export function dialArcs(planning: Planning, now: Date): DialArc[] {
   const to = new Date(now.getTime() + 11 * H);
   const slots = slotsInWindow(planning, from, to);
   // Découpe à « maintenant » pour distinguer passé et futur.
-  const pieces: { activity: ActivityId; start: Date; end: Date; past: boolean }[] = [];
+  const pieces: { activity: ActivityId; occ: Occurrence; start: Date; end: Date; past: boolean }[] = [];
   for (const s of slots) {
     const n = now.getTime();
     if (s.start.getTime() < n && s.end.getTime() > n) {
-      pieces.push({ activity: s.activity, start: s.start, end: now, past: true });
-      pieces.push({ activity: s.activity, start: now, end: s.end, past: false });
+      pieces.push({ activity: s.activity, occ: s.occ, start: s.start, end: now, past: true });
+      pieces.push({ activity: s.activity, occ: s.occ, start: now, end: s.end, past: false });
     } else {
-      pieces.push({ activity: s.activity, start: s.start, end: s.end, past: s.end.getTime() <= n });
+      pieces.push({ activity: s.activity, occ: s.occ, start: s.start, end: s.end, past: s.end.getTime() <= n });
     }
   }
   const merged: typeof pieces = [];
   for (const p of pieces) {
     const last = merged[merged.length - 1];
-    if (last && last.activity === p.activity && last.past === p.past && last.end.getTime() === p.start.getTime()) {
+    if (last && last.activity === p.activity && last.occ.sortie?.id === p.occ.sortie?.id && last.past === p.past && last.end.getTime() === p.start.getTime()) {
       last.end = p.end;
     } else merged.push({ ...p });
   }
@@ -60,7 +62,8 @@ export function dialArcs(planning: Planning, now: Date): DialArc[] {
     if (room <= 0) break;
     const a0 = angleOf(m.start);
     const s = Math.min(span, room);
-    arcs.push({ activity: m.activity, color: activity(m.activity).couleur, a0, a1: a0 + s, past: m.past, start: m.start, end: m.end });
+    const f = ficheOf(m.occ);
+    arcs.push({ activity: m.activity, color: f.couleur, picto: f.picto, a0, a1: a0 + s, past: m.past, start: m.start, end: m.end });
     swept += s;
   }
   return arcs;

@@ -11,6 +11,7 @@ import { C } from './palette';
  * Zones laissées LIBRES et planes pour le village (ajouté par un autre module) :
  *  - école (−25 ; 0 ; −6), cour comprise : x −33 → −16, z −11 → 5 ;
  *  - église (24 ; 0 ; −8), parvis compris : x 17 → 31, z −13 → −3.
+ *  - allée de la voiture (scene/route) : x −11,7 → −10,1, z −10 → 6.
  * Aucun arbre dans le couloir de la caméra (x −8 → 8, z 2,2 → 20) ni devant le jardin.
  */
 
@@ -115,7 +116,7 @@ export function buildIsland(): MeshBuilder {
 
   // ── Arbres (hors du couloir caméra, du jardin et des zones du village) ──
   const trees: [number, number, number, 'rond' | 'sapin'][] = [
-    [-9.6, -5.8, 1.0, 'rond'], [-12.8, -8.8, 1.15, 'sapin'], [-7.6, -10.4, 0.9, 'rond'], [-2.8, -8.6, 1.1, 'rond'],
+    [-8.6, -6.6, 1.0, 'rond'], [-12.8, -8.8, 1.15, 'sapin'], [-7.6, -10.4, 0.9, 'rond'], [-2.8, -8.6, 1.1, 'rond'],
     [2.6, -9.6, 1.25, 'sapin'], [6.2, -7.2, 0.95, 'rond'], [-15.0, -3.6, 0.9, 'rond'], [12.4, -7.8, 1.0, 'sapin'],
     [16.0, -5.6, 0.85, 'rond'], [-11.2, 6.6, 0.95, 'rond'], [-16.5, 9.2, 1.1, 'sapin'], [17.8, 6.2, 1.0, 'rond'],
     [21.5, 3.6, 0.9, 'sapin'], [31.0, 3.0, 1.0, 'rond'], [33.0, -4.5, 0.85, 'sapin'], [-34.0, 1.0, 0.8, 'rond'],

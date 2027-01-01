@@ -4,6 +4,7 @@
  * import.meta.glob, qui renvoie {} tant que le fichier n'existe pas. Sinon : pastille de couleur.
  */
 import { activity } from '../../core/activities/registry';
+import { ficheSortie, isGenreSortie } from '../../core/activities/sorties';
 import { h } from './dom';
 
 interface IconsModule {
@@ -39,11 +40,12 @@ export function hasPictos(): boolean {
 
 /** Pastille ronde : picto sur fond teinté, ou simple disque de la couleur de l'activité. */
 export function pictoBadge(id: string, cls = 'pp-picto'): HTMLSpanElement {
-  const def = activity(id);
+  const genre = id.startsWith('sortie_') ? id.slice('sortie_'.length) : null;
+  const couleur = isGenreSortie(genre) ? ficheSortie(genre).couleur : activity(id).couleur;
   const svg = pictoMarkup(id);
   const el = h('span', {
     class: `${cls}${svg ? ' has-svg' : ' is-dot'}`,
-    vars: { '--c': def.couleur },
+    vars: { '--c': couleur },
     attrs: { 'aria-hidden': 'true' },
   });
   // SVG issu de notre propre code (icons.ts), jamais d'une donnée importée.

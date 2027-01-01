@@ -2243,3 +2243,8 @@
 .pp-sheet-actions.is-stack .pp-btn {
   width: 100%;
 }
+
+/* Sorties */
+.pp-act-grid + .pp-exc-form {
+  margin-top: 18px;
+}

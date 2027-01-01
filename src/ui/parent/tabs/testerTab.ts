@@ -4,6 +4,7 @@
  * « APERÇU — mer. 12:00 — Revenir » permet de revenir (retour automatique après 2 min).
  */
 import { activity } from '../../../core/activities/registry';
+import { ficheOf } from '../../../core/activities/sorties';
 import { resolveAt, templateIdFor } from '../../../core/schedule/resolve';
 import type { DayKey } from '../../../core/schedule/types';
 import { formatHHMM, ymd } from '../../../core/time/civil';
@@ -25,6 +26,7 @@ const PIECES: Record<string, string> = {
   ecole_cantine: 'à la cantine',
   ecole_cour: 'dans la cour',
   eglise: 'à l’église',
+  route: 'en voiture',
 };
 
 export function testerTab(ctx: PanelCtx): TabView {
@@ -84,8 +86,8 @@ export function testerTab(ctx: PanelCtx): TabView {
   );
 
   const r = resolveAt(planning, date);
-  const cur = activity(r.current.activity);
-  const next = activity(r.next.activity);
+  const cur = ficheOf(r.current);
+  const next = ficheOf(r.next);
 
   const fast = toggle(st.fast, (on) => {
     st.fast = on;
@@ -96,11 +98,11 @@ export function testerTab(ctx: PanelCtx): TabView {
   // Le résultat ET l'action principale dans la même carte : « Voir » reste visible sans défiler.
   const what = h('div', { class: 'pp-card pp-preview-card' }, [
     h('div', { class: 'pp-preview-what' }, [
-      pictoBadge(r.current.activity),
+      pictoBadge(cur.picto),
       h('div', { class: 'pp-preview-text' }, [
         h('div', { class: 'pp-muted', text: `${capitalize(longDateFr(date))} à ${st.t}${ymd(date) === ymd(today) ? ' (aujourd’hui)' : ''}` }),
         h('strong', { text: `${saved.bunnyName} : ${cur.mot}` }),
-        h('div', { class: 'pp-muted', text: `${PIECES[cur.piece] ?? ''} · depuis ${formatHHMM(r.current.start)} · ensuite ${next.mot} à ${formatHHMM(r.next.start)}` }),
+        h('div', { class: 'pp-muted', text: `${PIECES[activity(r.current.activity).piece] ?? ''} · depuis ${formatHHMM(r.current.start)} · ensuite ${next.mot} à ${formatHHMM(r.next.start)}` }),
       ]),
     ]),
     h('div', { class: 'pp-preview-go' }, [fast, go]),

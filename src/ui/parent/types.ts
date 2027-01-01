@@ -106,7 +106,7 @@ export interface ParentPanelOptions {
   idleMs?: number;
 }
 
-export type PlanningView = 'modeles' | 'semaine' | 'exceptions';
+export type PlanningView = 'modeles' | 'semaine' | 'sorties' | 'exceptions';
 
 export interface ParentPanelHandle {
   close(): void;

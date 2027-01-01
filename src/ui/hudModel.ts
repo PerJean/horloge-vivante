@@ -1,7 +1,7 @@
-import { activity } from '../core/activities/registry';
-import type { ActivityId } from '../core/activities/types';
+import { ficheOf, type PictoId } from '../core/activities/sorties';
 import type { DialArc } from '../core/dial';
 import { shortDelay } from '../core/sayTime';
+import { nightsBetween } from '../core/time/civil';
 import type { Resolved } from '../core/schedule/types';
 
 /**
@@ -20,17 +20,20 @@ const MIN = 60_000;
 
 /** Mode nuit de l'interface : du début de « dormir » jusqu'au réveil. */
 export function isNightMode(resolved: Resolved): boolean {
-  return resolved.current.activity === 'dormir';
+  return resolved.current.activity === 'dormir' || Boolean(resolved.nuit);
 }
 
 /** Texte court du temps restant (pour les parents) : « dans 20 min », « dans 1 h 15 », « maintenant ! ». */
-export function remainingText(ms: number): string {
+export function remainingText(ms: number, nights = 0): string {
   if (ms < MIN) return 'maintenant !';
+  // Retour de vacances : les enfants comptent en dodos.
+  if (ms >= 24 * 60 * MIN && nights > 0) return nights === 1 ? 'dans 1 dodo' : `dans ${nights} dodos`;
   return shortDelay(ms);
 }
 
 export interface BubbleModel {
-  id: ActivityId;
+  /** Dessin à montrer. */
+  id: PictoId;
   mot: string;
   color: string;
   delay: string;
@@ -43,15 +46,15 @@ export interface BubbleModel {
 
 /** Bulle « Ensuite » : l'activité suivante et la jauge du créneau en cours (la nuit : le réveil et la nuit). */
 export function bubbleModel(resolved: Resolved, now: Date): BubbleModel {
-  const next = activity(resolved.next.activity);
+  const next = ficheOf(resolved.next);
   const remaining = Math.max(0, resolved.end.getTime() - now.getTime());
   const span = Math.max(1, resolved.end.getTime() - resolved.current.start.getTime());
   const progress = Math.min(1, Math.max(0, (now.getTime() - resolved.current.start.getTime()) / span));
   return {
-    id: next.id,
+    id: next.picto,
     mot: next.mot,
     color: next.couleur,
-    delay: remainingText(remaining),
+    delay: remainingText(remaining, nightsBetween(now, resolved.end)),
     progress,
     pulse: remaining <= 5 * MIN,
     night: isNightMode(resolved),
@@ -59,15 +62,16 @@ export function bubbleModel(resolved: Resolved, now: Date): BubbleModel {
 }
 
 export interface BadgeModel {
-  id: ActivityId;
+  /** Dessin à montrer. */
+  id: PictoId;
   mot: string;
   color: string;
 }
 
 /** Badge « Maintenant ». */
 export function badgeModel(resolved: Resolved): BadgeModel {
-  const a = activity(resolved.current.activity);
-  return { id: a.id, mot: a.mot, color: a.couleur };
+  const a = ficheOf(resolved.current);
+  return { id: a.picto, mot: a.mot, color: a.couleur };
 }
 
 // ─────────────────────────────── couleurs ───────────────────────────────
@@ -166,7 +170,8 @@ export function digitalSpot(hourDeg: number, minuteDeg: number): DigitalSpot {
 }
 
 export interface RingPicto {
-  id: ActivityId;
+  /** Dessin à montrer. */
+  id: PictoId;
   /** Centre du picto dans le cadran. */
   x: number;
   y: number;
@@ -185,7 +190,7 @@ export function ringPictos(arcs: readonly DialArc[], r = 85, minDeg = 15): RingP
     const span = a.a1 - a.a0;
     if (span < minDeg) continue;
     const p = polar((a.a0 + a.a1) / 2, r);
-    out.push({ id: a.activity, x: p.x, y: p.y, past: false });
+    out.push({ id: a.picto ?? a.activity, x: p.x, y: p.y, past: false });
   }
   return out;
 }

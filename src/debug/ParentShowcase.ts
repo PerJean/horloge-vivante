@@ -34,6 +34,11 @@ if (q.get('exc') === '1') {
     { from: '2026-10-17', to: '2026-11-01', template: 'vacances', label: 'Toussaint' },
     { from: '2027-02-13', to: '2027-03-01', template: 'vacances', label: 'Vacances d’hiver' },
   ];
+  config.planning.sorties = [
+    { id: 's1', genre: 'courses', de: '2026-12-12T10:00', a: '2026-12-12T11:30' },
+    { id: 's2', genre: 'docteur', de: '2026-12-16T14:00', a: '2026-12-16T15:00' },
+    { id: 's3', genre: 'vacances', mot: 'La mer', de: '2027-02-13T09:00', a: '2027-02-20T18:00' },
+  ];
 }
 const t0 = Date.now() - (3 * 86_400_000 + 4 * 3_600_000 + 12 * 60_000);
 const log: LogEntry[] = [];
@@ -186,7 +191,7 @@ const gate = q.get('gate');
 function open(): void {
   openParentPanel(app, deps, {
     ...(isParentTab(tabParam) ? { tab: tabParam } : {}),
-    ...(viewParam === 'modeles' || viewParam === 'semaine' || viewParam === 'exceptions' ? { planningView: viewParam as PlanningView } : {}),
+    ...(viewParam === 'modeles' || viewParam === 'semaine' || viewParam === 'sorties' || viewParam === 'exceptions' ? { planningView: viewParam as PlanningView } : {}),
     skipGate: !gate,
     now,
     ...(q.get('idle') ? { idleMs: Number(q.get('idle')) } : {}),

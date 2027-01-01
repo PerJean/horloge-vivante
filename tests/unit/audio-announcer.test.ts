@@ -144,8 +144,8 @@ describe('decide() : rappels 5 minutes avant', () => {
   });
 
   it('ponctuation : pas de point en trop après « ! »', () => {
-    expect(reminderText('dormir', 'histoire', 'Lapinou')).toBe('Dans cinq minutes, au lit !');
-    expect(reminderText('cantine', 'ecole', 'Lapinou')).toBeNull();
+    expect(reminderText({ activity: 'dormir' }, { activity: 'histoire' }, 'Lapinou')).toBe('Dans cinq minutes, au lit !');
+    expect(reminderText({ activity: 'cantine' }, { activity: 'ecole' }, 'Lapinou')).toBeNull();
   });
 });
 

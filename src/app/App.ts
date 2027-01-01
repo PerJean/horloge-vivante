@@ -64,6 +64,7 @@ export function startApp(canvas: HTMLCanvasElement, params: DebugParams): void {
   const loaded = loadConfig(kv);
   let cfg: Config = loaded.config;
   if (!params.voice) cfg = { ...cfg, voice: { ...cfg.voice, enabled: false } };
+  if (params.sortie) cfg = { ...cfg, planning: { ...cfg.planning, sorties: [...(cfg.planning.sorties ?? []), params.sortie] } };
   log(`configuration : ${loaded.source}${loaded.issues.length ? ` (${loaded.issues.length} remarque(s))` : ''}`);
 
   // ── Temps ──
@@ -290,6 +291,7 @@ export function startApp(canvas: HTMLCanvasElement, params: DebugParams): void {
     if (world.director.busy) return 30;
     const a = lastTarget?.activity;
     if (!a) return 24;
+    if (lastTarget?.anchor === 'rte.dodo') return 10;
     return cfg.display.quality === 'eco' ? Math.min(20, activity(a).fps) : activity(a).fps;
   };
   const loop = (t: number): void => {
@@ -390,6 +392,7 @@ export function startApp(canvas: HTMLCanvasElement, params: DebugParams): void {
         now: time.now().toISOString(),
         activity: r?.current.activity ?? null,
         next: r?.next.activity ?? null,
+        sortie: r?.current.sortie?.genre ?? null,
         target: lastTarget,
         world: world.state(),
         stats: world.stats(),

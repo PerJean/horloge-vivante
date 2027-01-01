@@ -1,8 +1,9 @@
 import { isActivityId } from '../activities/registry';
+import { isGenreSortie, MOT_SORTIE_MAX } from '../activities/sorties';
 import { SLOT_OUTFIT_IDS } from '../activities/types';
-import { minutesOf, parseHHMM } from '../time/civil';
+import { minutesOf, parseHHMM, parseLocal } from '../time/civil';
 import { defaultConfig } from './defaults';
-import type { Config, Planning, Slot, Template } from './types';
+import type { Config, Planning, Slot, Sortie, Template } from './types';
 import { DAY_KEYS } from './types';
 
 export interface Issue {
@@ -40,7 +41,8 @@ export function validateTemplate(id: string, tpl: Template): Issue[] {
 function parseSlot(x: unknown): Slot | null {
   if (!isObj(x)) return null;
   if (typeof x.t !== 'string' || !parseHHMM(x.t)) return null;
-  if (!isActivityId(x.a)) return null;
+  // Une sortie a une date : elle n'a pas sa place dans un modèle de journée.
+  if (!isActivityId(x.a) || x.a === 'sortie') return null;
   const s: Slot = { t: x.t, a: x.a };
   if (typeof x.annonce === 'boolean') s.annonce = x.annonce;
   if (typeof x.rappel === 'boolean') s.rappel = x.rappel;
@@ -48,6 +50,26 @@ function parseSlot(x: unknown): Slot | null {
     s.tenue = x.tenue as Slot['tenue'];
   if (typeof x.variante === 'string') s.variante = x.variante;
   return s;
+}
+
+/** Nombre maximal de sorties enregistrées. */
+export const SORTIES_MAX = 200;
+
+/** Lit des sorties inconnues : celles qui sont illisibles sont ignorées. */
+export function parseSorties(x: unknown): Sortie[] {
+  if (!Array.isArray(x)) return [];
+  const out: Sortie[] = [];
+  const ids = new Set<string>();
+  for (const e of x) {
+    if (!isObj(e) || typeof e.id !== 'string' || !e.id || ids.has(e.id)) continue;
+    if (!isGenreSortie(e.genre) || typeof e.de !== 'string' || typeof e.a !== 'string') continue;
+    if (!parseLocal(e.de) || !parseLocal(e.a) || e.de >= e.a) continue;
+    const mot = typeof e.mot === 'string' ? e.mot.replace(/\s+/g, ' ').trim().slice(0, MOT_SORTIE_MAX) : '';
+    ids.add(e.id);
+    out.push({ id: e.id, genre: e.genre, ...(mot ? { mot } : {}), de: e.de, a: e.a });
+    if (out.length >= SORTIES_MAX) break;
+  }
+  return out;
 }
 
 /** Lit un planning inconnu (JSON importé, localStorage). Renvoie null s'il est inutilisable. */
@@ -85,7 +107,8 @@ export function parsePlanning(x: unknown, issues: Issue[]): Planning | null {
       });
     }
   }
-  const planning: Planning = { week, templates, exceptions };
+  const sorties = parseSorties(x.sorties);
+  const planning: Planning = { week, templates, exceptions, ...(sorties.length ? { sorties } : {}) };
   for (const [id, tpl] of Object.entries(templates)) issues.push(...validateTemplate(id, tpl));
   if (issues.some((i) => i.level === 'erreur')) return null;
   return planning;
