@@ -109,6 +109,8 @@ Puis **ouvre l'image et regarde-la**. `shots/` est ignoré par git.
 
 À vérifier sur l'image : le geste se reconnaît, l'objet est bien dans la patte, rien ne traverse rien, le lapin n'est caché ni par l'horloge (bas gauche) ni par la bulle (bas droite), et **le portrait comme le paysage** sont bien cadrés.
 
+**Sur la vraie tablette** : l'horloge y tourne depuis plusieurs semaines et tout y fonctionne très bien à l'usage (retour de l'utilisateur, 2027-01-01). Aucune mesure chiffrée n'existe (images par seconde, température), et le bain, la sieste et le bonnet d'hiver, mis en ligne ce jour-là, n'ont pas encore ce recul. Les captures viennent d'un rendu logiciel sur PC et ne prouvent rien sur la performance : après un ajout lourd en 3D, demande un essai sur la tablette.
+
 ## Recettes
 
 **Modifier un geste** : le clip est dans `src/anim/clips/<groupe>.ts`, son enchaînement dans `src/scene/stages/<groupe>.ts`. Film avant, modification, film après.
@@ -170,7 +172,6 @@ Ne t'y fie pas, et ne le présente pas comme existant :
 - **Chapeau de paille** : dessiné dans `outfits.ts`, jamais activé par la scène. `Target.month` existe mais ne sert à rien. Décor de saison : le sapin du salon, en décembre et jusqu'au 6 janvier, et rien d'autre. Le jardin reste vert en janvier, sans neige ni météo.
 - **`variante`** dans un créneau : conservée, mais ignorée. Le repas en famille du midi dépend du dimanche (`target.dow === 0`).
 - **`planning.json`** : `loadConfig` sait le lire, mais `App.ts` ne le lui passe jamais.
-- **Vraie tablette** : fluidité, chauffe et voix n'y ont pas été mesurées. Les captures viennent d'un rendu logiciel sur PC et ne prouvent rien sur la performance.
 
 Quand l'un de ces points change, mets cette liste à jour dans le même commit.
 
