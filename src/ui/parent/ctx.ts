@@ -1,6 +1,7 @@
 /** Contexte partagé par le panneau parent et ses onglets. */
 import type { GenreSortie } from '../../core/activities/sorties';
 import type { Config, DayKey, Planning } from '../../core/schedule/types';
+import type { CalendrierHA } from '../../system/homeAssistant';
 import type { ImportResult } from './backup';
 import type { SheetLayer } from './sheets';
 import type { ParentDeps, ParentTab, PlanningView } from './types';
@@ -18,6 +19,8 @@ export interface UiState {
   exc: { from: string; to: string; template: string; label: string };
   /** Formulaire « Ajouter une sortie ». */
   sortie: { genre: GenreSortie; mot: string; from: string; to: string; t0: string; t1: string };
+  /** Carte « Calendrier Home Assistant ». */
+  cal: { edition: boolean; url: string; cle: string; liste: CalendrierHA[] | null; choix: string[]; tout: boolean; occupe: boolean; erreur: string };
   /** Sauvegarde : aperçu d'import en attente de confirmation. */
   importPreview: ImportResult | null;
   /** Amener le résumé d'import à l'écran au prochain rendu. */

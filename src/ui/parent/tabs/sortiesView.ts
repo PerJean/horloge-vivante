@@ -11,6 +11,7 @@ import { addSortie, removeSortie, sortieError } from '../editPlanning';
 import { longDateFr, parseYmd, shortDateFr } from '../format';
 import { pictoBadge } from '../picto';
 import { openTimePicker } from '../sheets';
+import { calendrierCard } from './calendrierCard';
 
 /** « Lun. 11 janv., de 14:00 à 16:00 » ou « Du sam. 13 févr. à 09:00 au sam. 20 févr. à 18:00 ». */
 export function sortieLabel(s: Sortie): string {
@@ -57,7 +58,8 @@ export function sortiesView(ctx: PanelCtx, p: Planning): Node[] {
     }),
     h('section', { class: 'pp-section' }, [h('h3', { class: 'pp-h3', text: 'Sorties prévues' }), list]),
     sortieForm(ctx),
-  ];
+    calendrierCard(ctx),
+  ].filter((n): n is HTMLElement => n !== null);
 }
 
 function sortieForm(ctx: PanelCtx): HTMLElement {

@@ -16,6 +16,8 @@ Tout tourne dans le navigateur, hors-ligne, sans compte ni publicité. Le nom du
 - **Écran parent** : appui long de 3 secondes dans le coin en haut à droite, puis une petite multiplication.
   On y modifie le planning de chaque jour, les vacances, la voix, le nom du lapin, et on peut « tester une heure ».
 - **Bain et sieste** : ils ne sont pas dans le planning de départ. Dans l'écran parent, onglet Planning, touchez « Ajouter une activité », choisissez-la et son heure, puis « Enregistrer ».
+- **Sorties** (courses, docteur, papi et mamie, vacances…) : écran parent, Planning, « Sorties ». Choisissez le dessin, le départ et le retour, puis « Enregistrer ». Le lapin part alors en voiture avec une pancarte qui montre où il va.
+- **Calendrier** : les sorties peuvent aussi venir de Home Assistant, voir [docs/calendrier.md](docs/calendrier.md).
 - **En hiver** (de novembre à mars), le lapin met son bonnet et son écharpe pour sortir et les retire en rentrant.
 
 Installation sur la tablette et réglages pour garder l'écran allumé : voir [docs/tablette.md](docs/tablette.md).
@@ -51,6 +53,7 @@ Paramètres d'URL utiles pour tester sans attendre :
 | `?snap=1` | place le lapin directement, sans trajet |
 | `?freeze=1` | arrête l'horloge (l'animation continue) |
 | `?activity=dents` | force une activité (le ciel suit l'heure) |
+| `?sortie=docteur,2027-01-11T14:00,2027-01-11T16:00` | simule une sortie, sans l'enregistrer (un mot en 4e position remplace « Docteur ») |
 | `?clipTime=3` | fige l'animation (captures reproductibles) |
 | `?camera=SDB_LAVABO` | impose un plan de caméra |
 | `?test=1` | sans écran de démarrage (tests) |

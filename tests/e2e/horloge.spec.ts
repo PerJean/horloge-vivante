@@ -108,6 +108,21 @@ test.describe('sorties', () => {
     expect(s.world).toMatchObject({ activity: 'jouer_dehors', room: 'jardin' });
   });
 
+  test('les sorties viennent aussi du calendrier Home Assistant', async ({ page }) => {
+    await page.route('https://ha.test/**', (r) =>
+      r.fulfill({
+        headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization' },
+        json: [{ summary: 'Piscine', start: { dateTime: '2027-01-13T14:00:00+01:00' }, end: { dateTime: '2027-01-13T16:00:00+01:00' } }],
+      }),
+    );
+    await page.addInitScript(() =>
+      localStorage.setItem('horloge-vivante:calendrier', JSON.stringify({ url: 'https://ha.test', cle: 'x', calendriers: ['calendar.a'], tout: false })),
+    );
+    await open(page, 'snap=1&freeze=1&at=2027-01-13T14:30');
+    await expect(page.locator('#hud')).toContainText('Piscine');
+    await expect.poll(async () => (await state(page)).world.room).toBe('route');
+  });
+
   test('il part en voiture à l’heure de la sortie', async ({ page }) => {
     test.setTimeout(180_000);
     await open(page, 'at=2027-01-13T13:59:57&sortie=courses,2027-01-13T14:00,2027-01-13T16:00');
