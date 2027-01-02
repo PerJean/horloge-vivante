@@ -43,11 +43,25 @@ export interface Sortie {
   a: string;
 }
 
+/** Activité commencée avant l'heure par un appui long sur la bulle (jamais enregistrée dans le planning). */
+export interface Avance {
+  /** Instant de l'appui, et début prévu de l'activité avancée (ms). */
+  de: number;
+  vers: number;
+  a: ActivityId;
+  /** Annulable jusqu'à cet instant (ms). */
+  jusqua: number;
+  /** Retour anticipé de la sortie qui porte cet identifiant et devait finir à `vers`. */
+  rentre?: string;
+}
+
 export interface Planning {
   week: Record<DayKey, string>;
   templates: Record<string, Template>;
   exceptions: DateException[];
   sorties?: Sortie[];
+  /** Ajoutées à la volée par App.ts, comme les sorties du calendrier. */
+  avances?: Avance[];
 }
 
 export type Quality = 'auto' | 'eco' | 'belle';

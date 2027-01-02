@@ -13,6 +13,8 @@ Tout tourne dans le navigateur, hors-ligne, sans compte ni publicité. Le nom du
 
 - **Démarrer** : touchez l'écran « Touchez pour commencer » (il débloque le son et garde l'écran allumé).
 - **Toucher l'horloge** : le lapin dit l'heure. **Toucher la bulle** : il dit ce qui vient ensuite.
+- **Passer à l'activité suivante** : garder le doigt 2 secondes sur la bulle « Ensuite ». Lapinou y va tout de suite, l'activité garde son heure de fin, puis la journée reprend normalement. Le planning n'est pas modifié. Pendant une sortie, cela le fait rentrer plus tôt ; la nuit, cela ne marche que dans l'heure avant le réveil.
+- **Revenir à l'activité prévue** : tant qu'une petite flèche est affichée dans le badge du haut, y garder le doigt 2 secondes.
 - **Écran parent** : appui long de 3 secondes dans le coin en haut à droite, puis une petite multiplication.
   On y modifie le planning de chaque jour, les vacances, la voix, le nom du lapin, et on peut « tester une heure ».
 - **Bain et sieste** : ils ne sont pas dans le planning de départ. Dans l'écran parent, onglet Planning, touchez « Ajouter une activité », choisissez-la et son heure, puis « Enregistrer ».

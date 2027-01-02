@@ -14,7 +14,7 @@ Pile : TypeScript strict, Three.js, Vite, PWA hors-ligne, Vitest et Playwright. 
 
 1. **Aucune donnée familiale dans le dépôt**, qui est public. Le nom choisi pour le lapin et le planning réel restent dans le `localStorage` de la tablette (clés `horloge-vivante:`). Cela vaut aussi pour les exemples, les tests et les messages de commit. Un horaire propre à la famille se règle donc dans l'écran parent, pas dans `schedule/defaults.ts`, qui ne contient qu'un planning type. Si une demande mélange les deux (« ajoute telle activité le mercredi à 18:30 »), code l'activité et demande où mettre l'horaire.
 2. **Pousser sur `main` met en ligne**, sur la tablette des enfants. Ne pousse que si l'utilisateur le demande.
-3. **Aucun état caché.** Ce qu'on voit se déduit de (heure, planning) par `targetAt`. Recharger la page à n'importe quelle minute doit redonner la bonne scène.
+3. **Aucun état caché.** Ce qu'on voit se déduit de (heure, planning, avances enregistrées) par `targetAt`. Recharger la page à n'importe quelle minute doit redonner la bonne scène.
 4. **Jamais de rechargement automatique une fois l'horloge démarrée** : après un rechargement, le navigateur exige un toucher pour rendre la voix. Seule exception, voulue : une mise à jour trouvée avant le premier toucher (`src/system/pwa.ts`). Le redémarrage de 03:00 reconstruit la 3D sans recharger.
 5. **Aucune allocation par image** dans les `update` (pas de `new`, de tableau ni de fermeture) : la page tourne des semaines.
 6. **Tout est fait en code** : pas de modèle 3D, d'image ou de son téléchargé. Le lapin est un personnage original, il ne doit ressembler à aucun lapin connu (Miffy, Judy Hopps, Pierre Lapin…).
@@ -53,6 +53,7 @@ TimeSource → Ticker (1 Hz) → resolveAt(planning, now) → targetAt() → Dir
 | Où est le lapin à un instant donné | `src/scene/staging.ts` (`targetAt`) |
 | Phases de la journée d'école (arrivée, classe, récré, sortie, cantine) | `src/core/schedule/schoolDay.ts`, puis la table `SCHOOL` de `staging.ts` |
 | Sorties datées (voiture et pancarte) : dessins, mots, phrases | `src/core/activities/sorties.ts` ; insertion dans la journée : `timeline` dans `schedule/resolve.ts` ; décor : `src/scene/route/` |
+| Passer à l'activité suivante (appui long sur la bulle, retour par le badge) | `src/core/schedule/avance.ts` (quand, annulation, stockage), `avecAvances` dans `resolve.ts` (effet sur la journée), `src/ui/AppuiLong.ts` (geste et anneau) |
 | Calendrier Home Assistant | `src/core/schedule/calendrier.ts` (événement → sortie), `src/system/homeAssistant.ts` (réseau), `src/app/Calendrier.ts` (lecture toutes les 15 min, cache) |
 | Étapes d'une transition (finir, coucou, ranger, marcher) | `src/core/director/machine.ts` décide, `src/scene/Director.ts` exécute |
 | Programme, objets, particules, autres personnages | `src/scene/stages/<groupe>.ts`, voir le tableau suivant |
@@ -158,6 +159,7 @@ Un accessoire qui dépend de l'heure ou du mois suit le chemin du cartable (`bac
 
 - **Une sortie n'est pas un créneau** : elle est datée, rangée dans `planning.sorties`, et `validate.ts` la refuse dans un modèle de journée. Passe par `resolveAt` ou `timeline` : `occurrencesOfDay` ne les connaît pas.
 - **L'horloge suit `suivi`, pas `cfg`** (`App.ts`) : les sorties du calendrier s'y ajoutent sans être enregistrées. L'adresse et la clé de Home Assistant ont leur propre entrée du `localStorage`, pour ne jamais partir dans une sauvegarde exportée. Ne les écris ni dans `Config`, ni dans le journal.
+- **Une avance n'est pas un changement de planning** : elle vit dans `suivi.planning.avances` et dans sa propre entrée du `localStorage`, jamais dans `Config`. Elle reste notée après l'heure prévue, sinon le créneau changerait de début et serait annoncé une seconde fois. Passe par `resolveAt` ou `timeline`, `occurrencesOfDay` ne la connaît pas.
 - Un créneau s'écrit `{ t: '20:00', a: 'dents' }`, pas `at` / `activity`.
 - **`Target.key` vaut `activité|ancre`** (plus l'identifiant de la sortie, pendant une sortie), rien d'autre. Changer le plan, la phase ou la mise en scène en cours de créneau sans changer l'ancre ne produit rien sur la tablette, alors que tout paraît juste avec `snap=1`. Donne une autre ancre, ou ajoute l'élément à la clé.
 - **Un nom d'ancre ou de plan mal écrit ne provoque aucune erreur à l'exécution.** Ancre inconnue : le lapin s'assoit sur le tapis du salon (`anchorOrHome`), et seuls les tests qui couvrent cette activité le voient. Plan inconnu : la caméra ne se place pas (un test de `director-runtime.test.ts` vérifie les plans du registre et ceux d'une semaine du planning par défaut). Contrôle `getState().world.room` et `.shot` (`null` = plan inconnu) ; `.anchor` répète le nom demandé, même faux.

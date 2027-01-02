@@ -1,6 +1,6 @@
 import { activity } from './activities/registry';
 import { addDays, atTime, startOfDay } from './time/civil';
-import { occurrencesOfDay } from './schedule/resolve';
+import { avecAvances, occurrencesOfDay } from './schedule/resolve';
 import type { Planning } from './schedule/types';
 
 /**
@@ -63,12 +63,14 @@ function mix(a: Key, b: Key, t: number): Key {
 
 /** Repères du jour : W (réveil), D (dîner), B (dodo), en millisecondes. */
 export function dayMarks(planning: Planning, day: Date): { W: number; D: number; B: number } {
-  const occ = occurrencesOfDay(planning, day);
+  const prevu = occurrencesOfDay(planning, day);
+  // Coucher ou réveil avancé : la nuit suit. Le dîner garde son heure, sinon le ciel sauterait d'un coup.
+  const occ = avecAvances(planning, prevu);
   const first = occ[0];
   const wake = occ.find((o) => o.activity === 'reveil') ?? first;
   const sleep = occ.find((o) => o.activity === 'dormir' && o.start.getTime() > (wake?.start.getTime() ?? 0));
   const B = sleep ? sleep.start.getTime() : atTime(day, '20:30').getTime();
-  const dinner = occ.find((o) => o.activity === 'diner');
+  const dinner = prevu.find((o) => o.activity === 'diner');
   const D = dinner && dinner.start.getTime() < B ? dinner.start.getTime() : B - 90 * MIN;
   const W = wake ? wake.start.getTime() : atTime(day, '07:00').getTime();
   return { W, D, B };
