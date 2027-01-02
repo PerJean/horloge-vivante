@@ -81,7 +81,9 @@ const ROULE_MIN = 10;
 function etapeSortie(r: Resolved, now: Date): { anchor: string; shot: string } {
   if (r.nuit) return { anchor: 'rte.dodo', shot: 'ROUTE_VOITURE' };
   const s = r.current.sortie;
-  const de = (s && parseLocal(s.de)) ?? r.current.start;
+  const prevu = (s && parseLocal(s.de)) ?? r.current.start;
+  // Parti en avance (appui long) : il roule dès maintenant.
+  const de = prevu < r.current.start ? prevu : r.current.start;
   const a = (s && parseLocal(s.a)) ?? r.end;
   const roule = Math.min(ROULE_MIN * 60_000, (a.getTime() - de.getTime()) / 3);
   const t = now.getTime();

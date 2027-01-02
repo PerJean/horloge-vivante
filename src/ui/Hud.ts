@@ -2,6 +2,7 @@ import '@fontsource/fredoka/latin-500.css';
 import '@fontsource/fredoka/latin-600.css';
 import './hud.css';
 
+import { peutAvancer } from '../core/schedule/avance';
 import type { Config, Resolved } from '../core/schedule/types';
 import type { SkyState } from '../core/sky';
 import { ClockFace } from './ClockFace';
@@ -28,6 +29,8 @@ export interface HudState {
   resolved: Resolved;
   sky: SkyState;
   config: Config;
+  /** Une activité a été avancée, on peut revenir à celle qui était prévue. */
+  annulable?: boolean;
 }
 
 export interface HudLayout {
@@ -67,7 +70,7 @@ export class Hud {
   readonly ready: Promise<void>;
   readonly el: HTMLDivElement;
   private readonly clock = new ClockFace();
-  private readonly bubble = new NextBubble();
+  private readonly bubble = new NextBubble(() => this.last !== null && peutAvancer(this.last.resolved));
   private readonly badge = new NowBadge();
   private readonly parent: ParentCorner;
   private readonly dim: NightDim;
@@ -141,6 +144,7 @@ export class Hud {
     this.bubble.update(bm, now);
     const nb = badgeModel(resolved);
     this.badge.update(nb, night);
+    this.badge.setAnnulable(Boolean(state.annulable));
     this.dim.set(nightDimOpacity(night, this.awake, config.display.nightDim, sky.night));
 
     // Anti-marquage : ±4 px toutes les 5 min (transition CSS de 2 s).
@@ -236,6 +240,16 @@ export class Hud {
     return this.parent.onLongPress(cb);
   }
 
+  /** Appui long de 2 s sur la bulle : passer à l'activité suivante. */
+  onSuivant(cb: () => void): () => void {
+    return this.bubble.appui.on(cb);
+  }
+
+  /** Appui long de 2 s sur le badge, après un passage à la suite : revenir à l'activité prévue. */
+  onRevenir(cb: () => void): () => void {
+    return this.badge.appui.on(cb);
+  }
+
   private bindTouch(el: HTMLElement, target: HudTouchTarget): void {
     el.addEventListener('click', () => {
       if (typeof el.animate === 'function') {
@@ -315,6 +329,8 @@ export class Hud {
     if (this.awakeTimer) clearTimeout(this.awakeTimer);
     if (this.layoutTimer) clearTimeout(this.layoutTimer);
     this.parent.dispose();
+    this.bubble.appui.dispose();
+    this.badge.appui.dispose();
     this.dim.dispose();
     this.el.remove();
     this.layoutListeners.clear();

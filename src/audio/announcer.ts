@@ -64,8 +64,10 @@ export function decide(evt: AnnouncerEvent, config: Config, now: Date): Decision
   if (evt.type === 'activity:change') {
     const cur = evt.current;
     const age = now.getTime() - cur.start.getTime();
-    if (evt.reason !== 'preview' && age > STALE_MS) return SILENT('changement ancien');
-    if (!shouldAnnounce(cur)) return SILENT('annonce:false');
+    // Demandé à l'instant par un parent : on le dit, même si l'activité retrouvée a commencé il y a longtemps.
+    const voulu = evt.reason === 'avance';
+    if (evt.reason !== 'preview' && !voulu && age > STALE_MS) return SILENT('changement ancien');
+    if (!voulu && !shouldAnnounce(cur)) return SILENT('annonce:false');
     const isWake = cur.activity === 'reveil' || evt.prev?.activity === 'dormir';
     if (isWake && !config.voice.announceWake) return SILENT('réveil silencieux');
     // Pendant la nuit (le lapin dort depuis plus d'une minute) : rien, sauf le réveil.

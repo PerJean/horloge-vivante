@@ -1,3 +1,4 @@
+import { AppuiLong } from './AppuiLong';
 import { htmlEl, setAttr, setStyle, setText } from './dom';
 import { pictoTile, type BubbleModel } from './hudModel';
 import { bunnyHeadSvg, pictoSvg } from './icons';
@@ -6,11 +7,17 @@ import { bunnyHeadSvg, pictoSvg } from './icons';
  * Bulle « Ensuite » (bulle de pensée du lapin) : picto + mot de l'activité suivante,
  * « dans 20 min » en petit (pour les parents), jauge à la couleur de l'activité suivante
  * avec une petite tête de lapin qui avance. Pulsation douce pendant les 5 dernières minutes.
+ * Appui long de 2 s : passer tout de suite à cette activité.
  * La nuit : le réveil, et la jauge mesure la nuit (veilleuse « pas encore l'heure »).
  *
  * Mises à jour : picto et mot au changement, texte du délai une fois par minute, jauge toutes les 10 s.
  */
+/** Appui long sur la bulle (passer à la suite) et sur le badge (revenir). */
+export const SUITE_HOLD_MS = 2000;
+export const SUITE_RING_DELAY_MS = 350;
+
 export class NextBubble {
+  readonly appui: AppuiLong;
   readonly el: HTMLDivElement;
   private readonly picto: HTMLDivElement;
   private readonly word: HTMLDivElement;
@@ -23,7 +30,7 @@ export class NextBubble {
   private pulseOn = false;
   private sleepyHead: boolean | null = null;
 
-  constructor() {
+  constructor(peutAvancer: () => boolean) {
     this.el = htmlEl('div', 'hv-bubble hv-surface hv-touch');
     this.el.setAttribute('role', 'button');
     const dots = htmlEl('div', 'hv-b-dots', this.el);
@@ -35,6 +42,12 @@ export class NextBubble {
     const text = htmlEl('div', 'hv-b-text', top);
     this.word = htmlEl('div', 'hv-b-word', text);
     this.delay = htmlEl('div', 'hv-b-delay', text);
+
+    this.appui = new AppuiLong(this.el, htmlEl('div', 'hv-b-anneau', top), {
+      holdMs: SUITE_HOLD_MS,
+      ringDelayMs: SUITE_RING_DELAY_MS,
+      enabled: peutAvancer,
+    });
 
     const gauge = htmlEl('div', 'hv-gauge', this.el);
     const track = htmlEl('div', 'hv-g-track', gauge);

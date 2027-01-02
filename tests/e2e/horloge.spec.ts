@@ -168,6 +168,36 @@ test('du réveil au petit-déjeuner : il marche jusqu’à la table', async ({ p
   expect(s.world.anchor).toBe('cui.chaise');
 });
 
+test('appui long sur la bulle : passe à la suite, survit au rechargement, puis revient', async ({ page }) => {
+  const appui = async (sel: string, ms: number) => {
+    const b = await page.locator(sel).boundingBox();
+    if (!b) throw new Error(`${sel} absent`);
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(ms);
+    await page.mouse.up();
+  };
+  const url = 'snap=1&freeze=1&at=2027-01-11T18:40';
+  expect((await open(page, url)).activity).toBe('lire');
+  await appui('.hv-bubble', 500);
+  expect((await state(page)).activity).toBe('lire');
+  // Rien à annuler : l'appui sur le badge ne fait rien.
+  await appui('.hv-badge', 2400);
+  expect((await state(page)).activity).toBe('lire');
+  await appui('.hv-bubble', 2400);
+  expect((await state(page)).activity).toBe('diner');
+  await expect(page.locator('.hv-bubble')).toContainText('Pyjama');
+  expect((await open(page, url)).world.activity).toBe('diner');
+  await appui('.hv-badge', 2400);
+  expect((await state(page)).activity).toBe('lire');
+});
+
+test('la nuit, l’appui long ne réveille pas le lapin', async ({ page }) => {
+  await open(page, 'snap=1&freeze=1&at=2027-01-11T21:30');
+  await page.locator('.hv-bubble').click({ delay: 2400 });
+  expect((await state(page)).activity).toBe('dormir');
+});
+
 test('toucher le lapin le fait rire', async ({ page }) => {
   await open(page, 'snap=1&freeze=1&at=2027-01-11T17:30');
   const box = await page.locator('#scene').boundingBox();

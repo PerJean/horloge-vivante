@@ -1,8 +1,9 @@
 import { Emitter } from '../core/events';
 import { activity } from '../core/activities/registry';
 import { resolveAt, shouldAnnounce } from '../core/schedule/resolve';
+import { annuler, avancer, loadAvances, peutAnnuler, saveAvances } from '../core/schedule/avance';
 import { loadConfig, restorePrevious, saveConfig, type KV } from '../core/schedule/storage';
-import type { Config, Resolved } from '../core/schedule/types';
+import type { Avance, Config, Resolved } from '../core/schedule/types';
 import { Calendrier } from './Calendrier';
 import { skyAt } from '../core/sky';
 import { daySeed } from '../core/time/civil';
@@ -80,11 +81,16 @@ export function startApp(canvas: HTMLCanvasElement, params: DebugParams): void {
     },
     log,
   });
-  /** Ce que suit l'horloge : la configuration des parents, plus les sorties du calendrier et de l'URL (jamais enregistrées). */
+  /** Activités avancées par un appui long : rangées à part, pour survivre à un rechargement sans toucher au planning. */
+  let avances: Avance[] = loadAvances(kv);
+  /** Ce que suit l'horloge : la configuration des parents, plus les avances et les sorties du calendrier et de l'URL (jamais enregistrées). */
   let suivi: Config = cfg;
   const fusionner = (): void => {
     const ajouts = [...calendrier.sorties, ...(params.sortie ? [params.sortie] : [])];
-    suivi = ajouts.length ? { ...cfg, planning: { ...cfg.planning, sorties: [...(cfg.planning.sorties ?? []), ...ajouts] } } : cfg;
+    suivi =
+      ajouts.length || avances.length
+        ? { ...cfg, planning: { ...cfg.planning, sorties: [...(cfg.planning.sorties ?? []), ...ajouts], avances } }
+        : cfg;
   };
   fusionner();
   const applyDebugTime = (): void => {
@@ -161,8 +167,9 @@ export function startApp(canvas: HTMLCanvasElement, params: DebugParams): void {
   });
   bus.on('activity:change', (e) => {
     const now = time.now();
-    const snap = e.reason !== 'tick';
-    sync(now, e.resolved, { snap, announce: !snap && shouldAnnounce(e.current), jumped: e.reason === 'resume' });
+    const avance = e.reason === 'avance';
+    const snap = e.reason !== 'tick' && !avance;
+    sync(now, e.resolved, { snap, announce: !snap && (avance || shouldAnnounce(e.current)), jumped: e.reason === 'resume' });
     log(`activité : ${e.current.activity} (${e.reason})`);
   });
   bus.on('clock:jump', ({ now, resolved }) => sync(now, resolved, { snap: true, jumped: true }));
@@ -170,7 +177,7 @@ export function startApp(canvas: HTMLCanvasElement, params: DebugParams): void {
     sync(now, resolved, {});
     const sky = skyAt(suivi.planning, now);
     world.tick(now, resolved.progress, sky);
-    hud.update({ now, resolved, sky, config: suivi });
+    hud.update({ now, resolved, sky, config: suivi, annulable: peutAnnuler(avances, now) });
     softRestartCheck(now);
   });
 
@@ -200,6 +207,24 @@ export function startApp(canvas: HTMLCanvasElement, params: DebugParams): void {
       if (ticker.resolved) ann.react(target, ticker.resolved);
     });
   }
+  // Passer à la suite, ou revenir. Pendant un aperçu de l'écran parent, rien n'est enregistré.
+  let apercu = false;
+  const setAvances = (a: Avance[], msg: string): void => {
+    avances = a;
+    try {
+      if (kv && !apercu) saveAvances(kv, a);
+    } catch (err) {
+      log(`avance non enregistrée : ${String(err)}`, 'warn');
+    }
+    fusionner();
+    log(msg);
+    ticker.refresh('avance');
+  };
+  hud.onSuivant(() => {
+    const a = avancer(suivi.planning, time.now());
+    if (a) setAvances(a, 'passage à l’activité suivante');
+  });
+  hud.onRevenir(() => setAvances(annuler(avances, time.now()), 'retour à l’activité prévue'));
   canvas.addEventListener('pointerdown', (e) => {
     const r = canvas.getBoundingClientRect();
     if (world.hitBunny(e.clientX - r.left, e.clientY - r.top)) {
@@ -235,6 +260,7 @@ export function startApp(canvas: HTMLCanvasElement, params: DebugParams): void {
         log('configuration enregistrée');
       },
       onPreview: (date, speed) => {
+        apercu = true;
         time.set(date);
         time.setSpeed(speed);
         time.freeze(false);
@@ -243,6 +269,9 @@ export function startApp(canvas: HTMLCanvasElement, params: DebugParams): void {
       },
       onPreviewEnd: () => {
         time.reset();
+        apercu = false;
+        avances = loadAvances(kv);
+        fusionner();
         applyDebugTime();
         ticker.refresh('preview');
         log('fin de l’aperçu');

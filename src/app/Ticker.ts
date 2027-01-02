@@ -1,9 +1,10 @@
 import { Emitter } from '../core/events';
-import { rappelSlotMin, resolveAt, shouldRemind } from '../core/schedule/resolve';
+import { occKey, rappelSlotMin, resolveAt, shouldRemind } from '../core/schedule/resolve';
 import type { Occurrence, Planning, Resolved } from '../core/schedule/types';
 import type { TimeSource } from '../core/time/TimeSource';
 
-export type ChangeReason = 'tick' | 'resume' | 'preview' | 'config';
+/** `avance` : appui long des parents (passer à la suite, ou revenir). Comme un `tick`, il y va en marchant. */
+export type ChangeReason = 'tick' | 'avance' | 'resume' | 'preview' | 'config';
 
 export interface ChangeEvt {
   prev: Occurrence | null;
@@ -33,10 +34,6 @@ export type AppEvents = {
 };
 
 const MIN = 60_000;
-
-export function occKey(o: Occurrence): string {
-  return `${o.start.getTime()}|${o.activity}${o.sortie ? `|${o.sortie.id}` : ''}`;
-}
 
 /**
  * Rythme logique de l'application : calé sur la seconde, relit toujours l'heure (rien ne s'accumule),
@@ -126,7 +123,7 @@ export class Ticker {
       this.lastOcc = r.current;
       this.bus.emit('activity:change', { prev, current: r.current, next: r.next, reason, resolved: r });
     }
-    if (jumped || (this.pendingReason && this.pendingReason !== 'tick')) this.bus.emit('clock:jump', { now, resolved: r });
+    if (jumped || (this.pendingReason && this.pendingReason !== 'tick' && this.pendingReason !== 'avance')) this.bus.emit('clock:jump', { now, resolved: r });
     this.pendingReason = null;
 
     // Rappel 5 minutes avant l'activité suivante (une seule fois par créneau).

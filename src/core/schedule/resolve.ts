@@ -12,6 +12,11 @@ export function dayKeyOf(d: Date): DayKey {
 
 const FALLBACK = defaultPlanning();
 
+/** Identité d'un créneau daté : change quand une autre activité commence. */
+export function occKey(o: Occurrence): string {
+  return `${o.start.getTime()}|${o.activity}${o.sortie ? `|${o.sortie.id}` : ''}`;
+}
+
 /** Identifiant du modèle de journée qui s'applique à ce jour (exceptions d'abord). */
 export function templateIdFor(planning: Planning, day: Date): string {
   const key = ymd(day);
@@ -58,10 +63,30 @@ function sortiesValides(planning: Planning): Bornes[] {
   const out: Bornes[] = [];
   for (const s of planning.sorties ?? []) {
     const de = parseLocal(s.de);
-    const a = parseLocal(s.a);
+    let a = parseLocal(s.a);
+    // Rentré plus tôt. Si la sortie a été déplacée depuis, ce retour ne la concerne plus.
+    for (const x of planning.avances ?? []) if (a && x.rentre === s.id && x.vers === a.getTime()) a = new Date(x.de);
     if (de && a && a.getTime() > de.getTime()) out.push({ s, de: de.getTime(), a: a.getTime() });
   }
   return out.sort((x, y) => x.de - y.de || y.a - x.a);
+}
+
+/** Fait commencer plus tôt les activités avancées par un appui long. Leur fin ne bouge pas. */
+export function avecAvances(planning: Planning, occ: Occurrence[]): Occurrence[] {
+  const avances = planning.avances?.filter((x) => !x.rentre);
+  if (!avances?.length) return occ;
+  const out: Occurrence[] = [];
+  for (const o of occ) {
+    const x = avances.find((v) => v.vers === o.start.getTime() && v.a === o.activity);
+    if (!x) {
+      out.push(o);
+      continue;
+    }
+    // Un créneau ajouté entre-temps au milieu de l'avance disparaît : l'ordre reste croissant.
+    while (out.length && (out[out.length - 1] as Occurrence).start.getTime() >= x.de) out.pop();
+    out.push({ ...o, start: new Date(x.de) });
+  }
+  return out;
 }
 
 /**
@@ -69,8 +94,13 @@ function sortiesValides(planning: Planning): Bornes[] {
  * pendant elle ; au retour, le créneau en cours à la maison reprend, sans annonce. Une sortie posée
  * à l'intérieur d'une autre (un anniversaire pendant les vacances) passe devant.
  * Si une sortie dépasse `to`, la liste continue jusqu'au lendemain de son retour.
+ * Les activités avancées par un appui long commencent à l'heure de l'appui.
  */
 export function timeline(planning: Planning, from: Date, to: Date): Occurrence[] {
+  return avecAvances(planning, timelinePrevue(planning, from, to));
+}
+
+function timelinePrevue(planning: Planning, from: Date, to: Date): Occurrence[] {
   const days: Date[] = [];
   for (let d = startOfDay(from); d.getTime() <= to.getTime(); d = addDays(d, 1)) days.push(d);
   const toutes = sortiesValides(planning);

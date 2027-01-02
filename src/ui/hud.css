@@ -437,25 +437,36 @@
   -webkit-touch-callout: none;
 }
 .hv-parent-ring {
-  position: absolute;
   left: 50%;
   top: 50%;
-  width: 64px;
-  height: 64px;
-  margin: -32px 0 0 -32px;
+  width: 62px;
+  height: 62px;
+  margin: -31px 0 0 -31px;
+}
+
+/* ───────────────────────── appuis longs : anneau de points ───────────────────────── */
+
+.hv-anneau {
+  position: absolute;
   opacity: 0;
   transition: opacity 0.2s ease;
+  pointer-events: none;
 }
-.hv-parent.hv-holding .hv-parent-ring {
+.hv-holding .hv-anneau {
   opacity: 1;
 }
-.hv-parent-ring i {
+.hv-anneau i {
+  position: absolute;
+  inset: 0;
+}
+.hv-anneau i::before {
+  content: '';
   position: absolute;
   left: 50%;
-  top: 50%;
+  top: 0;
   width: 9px;
   height: 9px;
-  margin: -4.5px 0 0 -4.5px;
+  margin-left: -4.5px;
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 0 0 2px rgba(58, 58, 74, 0.55);
@@ -464,18 +475,61 @@
 @keyframes hv-dot-on {
   from {
     opacity: 0.25;
-    transform: var(--hv-dot) scale(0.8);
+    transform: scale(0.8);
   }
   to {
     opacity: 1;
-    transform: var(--hv-dot) scale(1.25);
+    transform: scale(1.25);
   }
 }
-.hv-parent.hv-holding .hv-parent-ring i {
-  animation: hv-dot-on 0.18s ease forwards;
+.hv-holding .hv-anneau i::before {
+  animation: hv-dot-on 0.18s ease var(--hv-delai, 0s) forwards;
 }
-.hv-parent.hv-hold-demo .hv-parent-ring i:nth-child(-n + 8) {
+.hv-hold-demo .hv-anneau i:nth-child(-n + 8)::before {
   animation-delay: 0s !important;
+}
+/* Sur la bulle et le badge, clairs, des points orange (la carotte de l'horloge), autour du dessin. */
+.hv-bubble,
+.hv-badge {
+  touch-action: none;
+}
+.hv-b-anneau i::before,
+.hv-badge-anneau i::before {
+  background: #ff8a3d;
+  box-shadow: 0 0 0 2px #fff;
+}
+.hv-b-top,
+.hv-badge {
+  position: relative;
+}
+.hv-b-anneau {
+  left: -5px;
+  top: 50%;
+  width: calc(34% + 10px);
+  aspect-ratio: 1;
+  transform: translateY(-50%);
+}
+.hv-badge-anneau {
+  left: calc(var(--hv-badge-h) * 0.14 - 5px);
+  top: 50%;
+  width: calc(var(--hv-badge-h) * 0.76 + 10px);
+  aspect-ratio: 1;
+  transform: translateY(-50%);
+}
+/* Petite flèche « revenir », seulement après un passage à la suite. */
+.hv-badge-retour {
+  display: none;
+  width: calc(var(--hv-badge-h) * 0.34);
+  height: calc(var(--hv-badge-h) * 0.34);
+  opacity: 0.55;
+}
+.hv-badge-retour svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.hv-badge.hv-avance .hv-badge-retour {
+  display: block;
 }
 
 /* ───────────────────────── voile de nuit ───────────────────────── */
